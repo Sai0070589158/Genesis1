@@ -1,4 +1,6 @@
 from functools import lru_cache
+
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,6 +9,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     groq_api_key: str = ""
     groq_model: str = "llama-3.3-70b-versatile"
+    groq_timeout_seconds: int = Field(default=60, ge=10, le=180)
     github_token: str = ""
     github_default_visibility: str = "public"
 
