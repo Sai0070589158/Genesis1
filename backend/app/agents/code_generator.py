@@ -123,9 +123,14 @@ def _validate_generated_files(payload: GeneratedFilesPayload) -> list[GeneratedF
     except (json.JSONDecodeError, KeyError) as exc:
         raise PlannerResponseError("Generated package.json is not valid JSON.") from exc
 
+    if not isinstance(package, dict):
+        raise PlannerResponseError("Generated package.json must contain a JSON object.")
+
     scripts = package.get("scripts", {})
     dependencies = package.get("dependencies", {})
     dev_dependencies = package.get("devDependencies", {})
+    if not all(isinstance(value, dict) for value in (scripts, dependencies, dev_dependencies)):
+        raise PlannerResponseError("Generated package.json has invalid scripts or dependency sections.")
     if package.get("type") != "module":
         raise PlannerResponseError('Generated package.json must set "type": "module".')
     if scripts.get("build") != "vite build":
