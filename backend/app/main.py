@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.agents.planner import (
     PlannerAuthenticationError,
+    PlannerModelUnavailableError,
     PlannerNotConfiguredError,
     PlannerRateLimitError,
     PlannerResponseError,
@@ -71,6 +72,15 @@ async def plan_website(request: GenerateRequest):
         raise HTTPException(
             status_code=502,
             detail="Groq rejected the configured API key. Check GROQ_API_KEY in backend/.env.",
+        ) from exc
+    except PlannerModelUnavailableError as exc:
+        logger.error("Configured Groq model is unavailable: %s", settings.groq_model)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Groq model '{settings.groq_model}' is unavailable for this API key. "
+                "Set GROQ_MODEL=openai/gpt-oss-120b in backend/.env and restart the API."
+            ),
         ) from exc
     except PlannerResponseError as exc:
         logger.warning("Groq returned a response that did not match the website-plan schema.")
