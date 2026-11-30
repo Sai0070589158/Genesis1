@@ -88,7 +88,7 @@ def _docker_command(project_dir: Path, network: str, command: str) -> list[str]:
         "--security-opt", "no-new-privileges",
         "--user", "1000:1000",
         "--read-only",
-        "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m",
+        "--tmpfs", "/tmp:rw,nosuid,nodev,size=512m",
         "--mount", f"type=bind,source={source_path},target=/workspace",
         "--workdir", "/workspace",
         "--env", "HOME=/tmp",
@@ -179,7 +179,7 @@ def build_generated_project(project_id: str) -> dict[str, str]:
     install_output = _run_docker(
         project_dir,
         "bridge",
-        "npm install --ignore-scripts --no-audit --no-fund",
+        "rm -rf node_modules package-lock.json .npm-cache && npm install --ignore-scripts --no-audit --no-fund --cache /workspace/.npm-cache && npm cache clean --force --cache /workspace/.npm-cache && rm -rf /workspace/.npm-cache",
         300,
     )
     build_output = _run_docker(
