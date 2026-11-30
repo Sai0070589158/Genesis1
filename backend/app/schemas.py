@@ -44,3 +44,25 @@ class PlanResponse(BaseModel):
     status: Literal["planned"] = "planned"
     model: str
     plan: WebsitePlan
+
+class CodeGenerationRequest(BaseModel):
+    prompt: str = Field(min_length=20, max_length=6000)
+    plan: WebsitePlan
+
+
+class GeneratedFile(BaseModel):
+    path: str = Field(min_length=1, max_length=120)
+    content: str = Field(min_length=1, max_length=50000)
+
+
+class GeneratedFilesPayload(BaseModel):
+    files: list[GeneratedFile] = Field(min_length=6, max_length=8)
+
+
+class GeneratedProjectResponse(BaseModel):
+    status: Literal["generated"] = "generated"
+    model: str
+    project_id: str
+    project_name: str
+    files: list[GeneratedFile]
+
