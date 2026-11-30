@@ -79,7 +79,7 @@ The `POST /api/generate` endpoint accepts the original prompt and the validated 
 - `src/styles.css`
 - `README.md`
 
-The backend stores each generated project in `backend/generated_projects/<project_id>/`. The generated code is returned to the frontend so the Build Studio Code tab can display and copy each file. Generated code is not executed by the API.
+The backend stores each generated project in `backend/generated_projects/<project_id>/`. The generated code is returned to the frontend so the Build Studio Code tab can display and copy each file. Generated code is not executed inside the FastAPI process. The separate build endpoint executes the approved React/Vite project only inside restricted Docker containers.
 
 ### Build validation and live preview milestone
 
