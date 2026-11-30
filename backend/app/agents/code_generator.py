@@ -60,7 +60,8 @@ Do not wrap the JSON in Markdown fences. Do not add commentary outside JSON.
 
 Project requirements:
 - Use React 18, React DOM 18, Vite 6, and lucide-react.
-- package.json must include "type": "module", "dev", "build", and "preview" scripts.
+- Use these exact package version ranges: react ^18.3.1, react-dom ^18.3.1, lucide-react ^0.468.0, vite ^6.0.5, and @vitejs/plugin-react ^4.3.4.
+- package.json must include "type": "module", and exactly these scripts: dev=vite, build=vite build, preview=vite preview.
 - vite.config.js must configure the React plugin and use a relative base path
   so the static build can later be hosted from a repository subpath.
 - index.html must have a useful title, description, viewport, and root element.
