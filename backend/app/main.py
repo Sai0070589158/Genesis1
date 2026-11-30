@@ -4,6 +4,7 @@ import logging
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.agents.code_generator import create_react_project
 from app.agents.planner import (
     PlannerAuthenticationError,
     PlannerModelUnavailableError,
@@ -15,10 +16,13 @@ from app.agents.planner import (
 )
 from app.config import get_settings
 from app.schemas import (
+    CodeGenerationRequest,
+    GeneratedProjectResponse,
     GenerateRequest,
     HealthResponse,
     PlanResponse,
 )
+from app.services.project_store import save_generated_project
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -96,11 +100,59 @@ async def plan_website(request: GenerateRequest):
         ) from exc
 
 
-@app.post("/api/generate")
-async def generate_website(request: GenerateRequest):
-    # Full website code generation and publishing are implemented in later milestones.
-    return {
-        "status": "accepted",
-        "message": "The website planner is available at POST /api/plan. Code generation is the next milestone.",
-        "prompt": request.prompt,
-    }
+@app.post("/api/generate", response_model=GeneratedProjectResponse)
+async def generate_website(request: CodeGenerationRequest):
+    """Generate a complete React + Vite project from a brief and approved plan."""
+    try:
+        files = await asyncio.to_thread(
+            create_react_project,
+            request.prompt,
+            request.plan,
+        )
+    except PlannerNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Groq is not configured. Add GROQ_API_KEY to backend/.env and restart the API.",
+        ) from exc
+    except PlannerRateLimitError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail="Groq rate limit reached. Please wait briefly and try again.",
+        ) from exc
+    except PlannerAuthenticationError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Groq rejected the configured API key. Check GROQ_API_KEY in backend/.env.",
+        ) from exc
+    except PlannerModelUnavailableError as exc:
+        logger.error("Configured Groq model is unavailable: %s", settings.groq_model)
+        raise HTTPException(
+            status_code=503,
+            detail=f"Groq model '{settings.groq_model}' is unavailable for this API key.",
+        ) from exc
+    except PlannerResponseError as exc:
+        logger.warning("Groq returned invalid generated project files.")
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except PlannerUpstreamError as exc:
+        logger.exception("Groq code-generation request failed.")
+        raise HTTPException(
+            status_code=502,
+            detail="The AI code-generation service is temporarily unavailable. Please try again.",
+        ) from exc
+
+    try:
+        project_id = await asyncio.to_thread(save_generated_project, files)
+    except (OSError, ValueError) as exc:
+        logger.exception("Could not safely save generated project files.")
+        raise HTTPException(
+            status_code=500,
+            detail="The generated project could not be saved. Please retry.",
+        ) from exc
+
+    return GeneratedProjectResponse(
+        status="generated",
+        model=settings.groq_model,
+        project_id=project_id,
+        project_name=request.plan.project_name,
+        files=files,
+    )
