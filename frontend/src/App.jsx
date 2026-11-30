@@ -379,20 +379,51 @@ function ProjectsView({ onNavigate }) {
   );
 }
 
+function ScrollProgress() {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    const updateProgress = () => {
+      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      const nextProgress = scrollable > 0 ? window.scrollY / scrollable : 0;
+      setProgress(Math.min(1, Math.max(0, nextProgress)));
+    };
+
+    updateProgress();
+    window.addEventListener("scroll", updateProgress, { passive: true });
+    window.addEventListener("resize", updateProgress);
+    return () => {
+      window.removeEventListener("scroll", updateProgress);
+      window.removeEventListener("resize", updateProgress);
+    };
+  }, []);
+
+  return (
+    <div className="scroll-progress-track" aria-hidden="true">
+      <span style={{ transform: `scaleX(${progress})` }} />
+    </div>
+  );
+}
+
 export default function App() {
   const [activeView, setActiveView] = useState("create");
   const [prompt, setPrompt] = useState("");
   const [notice, setNotice] = useState("");
 
+  function navigate(view) {
+    setActiveView(view);
+    setNotice("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function chooseTemplate(template) {
     if (!template) {
-      setActiveView("templates");
+      navigate("templates");
       return;
     }
     setPrompt(template.prompt);
     setNotice(`“${template.name}” added to your prompt. Make it yours by editing the description.`);
-    setActiveView("create");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    navigate("create");
   }
 
   function handleGenerate(event) {
@@ -406,12 +437,15 @@ export default function App() {
 
   return (
     <div className="app-shell" id="home">
-      <Sidebar activeView={activeView} onNavigate={(view) => { setActiveView(view); setNotice(""); }} />
+      <ScrollProgress />
+      <Sidebar activeView={activeView} onNavigate={navigate} />
       <main className="main-content">
         <div className="top-strip"><div className="mobile-brand"><span className="brand-symbol"><WandSparkles size={17} /></span> genesis<span className="brand-period">.</span></div><div className="top-strip-right"><span className="beta-pill">BETA PREVIEW</span><div className="top-avatar">SS</div></div></div>
-        {activeView === "create" && <CreateView prompt={prompt} setPrompt={setPrompt} onChooseTemplate={chooseTemplate} notice={notice} onGenerate={handleGenerate} />}
-        {activeView === "templates" && <TemplatesView onChooseTemplate={chooseTemplate} />}
-        {activeView === "projects" && <ProjectsView onNavigate={setActiveView} />}
+        <div className="active-view-content" key={activeView}>
+          {activeView === "create" && <CreateView prompt={prompt} setPrompt={setPrompt} onChooseTemplate={chooseTemplate} notice={notice} onGenerate={handleGenerate} />}
+          {activeView === "templates" && <TemplatesView onChooseTemplate={chooseTemplate} />}
+          {activeView === "projects" && <ProjectsView onNavigate={navigate} />}
+        </div>
         <footer className="app-footer"><span>GENESIS <b>·</b> BUILD SOMETHING MEANINGFUL</span><span>MADE FOR YOUR NEXT BIG IDEA</span></footer>
       </main>
     </div>
