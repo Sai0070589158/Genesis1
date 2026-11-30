@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
-  ArrowRight, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown,
+  ArrowDown, ArrowRight, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown,
   CircleHelp, Code2, FileCode2, FolderOpen, Github, Globe2,
   LayoutTemplate, Layers3, Monitor, Plus, Rocket, Settings2,
   ShieldCheck, Sparkles, Store, WandSparkles
