@@ -6,6 +6,8 @@ import {
   Monitor, Plus, Rocket, Settings2, ShieldCheck, Sparkles, Store, WandSparkles
 } from "lucide-react";
 
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+
 const examples = [
   "A modern portfolio website for a product designer",
   "A premium hotel booking website",
@@ -379,7 +381,14 @@ function ProjectsView({ onNavigate }) {
   );
 }
 
-function GenerationWorkspace({ prompt, onEditBrief }) {
+function GenerationWorkspace({
+  prompt,
+  plan,
+  planningStatus,
+  planningError,
+  onEditBrief,
+  onRetryPlanning
+}) {
   const [activeTab, setActiveTab] = useState("preview");
   const [copied, setCopied] = useState(false);
 
@@ -394,11 +403,19 @@ function GenerationWorkspace({ prompt, onEditBrief }) {
   }
 
   const steps = [
-    { number: "01", title: "Understand your brief", description: "Extract pages, audience, and requirements.", icon: Eye },
-    { number: "02", title: "Plan the website", description: "Create a page map and component structure.", icon: ListTree },
-    { number: "03", title: "Design and develop", description: "Generate the responsive React experience.", icon: Code2 },
-    { number: "04", title: "Validate and publish", description: "Build, push to GitHub, and prepare deployment.", icon: Rocket }
+    { number: "01", title: "Understand your brief", description: "Extract pages, audience, and requirements.", state: planningStatus === "success" ? "complete" : planningStatus === "loading" ? "active" : planningStatus === "error" ? "error" : "pending", label: planningStatus === "success" ? "READY" : planningStatus === "loading" ? "WORKING" : planningStatus === "error" ? "RETRY" : "PENDING", icon: Eye },
+    { number: "02", title: "Plan the website", description: "Create a page map and visual direction.", state: planningStatus === "success" ? "complete" : planningStatus === "loading" ? "active" : "pending", label: planningStatus === "success" ? "READY" : planningStatus === "loading" ? "WORKING" : "PENDING", icon: ListTree },
+    { number: "03", title: "Generate React code", description: "Build the responsive website project.", state: "pending", label: "PENDING", icon: Code2 },
+    { number: "04", title: "Validate and publish", description: "Build, push to GitHub, and deploy.", state: "pending", label: "PENDING", icon: Rocket }
   ];
+
+  const statusTitle = planningStatus === "success"
+    ? "Website plan created."
+    : planningStatus === "loading"
+      ? "Planning your website."
+      : planningStatus === "error"
+        ? "Planning needs attention."
+        : "Ready when you are.";
 
   return (
     <section className="generation-workspace">
@@ -407,16 +424,16 @@ function GenerationWorkspace({ prompt, onEditBrief }) {
           <div className="breadcrumb">WORKSPACE <span>/</span> NEW WEBSITE <span>/</span> BUILD STUDIO</div>
           <div className="workspace-title-line">
             <button className="back-to-brief" onClick={onEditBrief} aria-label="Back to prompt editor"><ArrowLeft size={16} /></button>
-            <div><h2>Your build workspace</h2><p>Review your brief and follow the steps toward a live website.</p></div>
+            <div><h2>Your build workspace</h2><p>Review your website plan and follow the steps toward a live website.</p></div>
           </div>
         </div>
-        <span className="workspace-mode-badge"><span /> FRONTEND PREVIEW</span>
+        <span className="workspace-mode-badge"><span /> {planningStatus === "success" ? "AI PLAN READY" : planningStatus === "loading" ? "AI PLANNING" : planningStatus === "error" ? "ACTION REQUIRED" : "BUILD STUDIO"}</span>
       </div>
 
       <div className="workspace-summary-bar">
         <div className="summary-project-mark"><WandSparkles size={18} /></div>
-        <div className="summary-project-copy"><span>NEW PROJECT</span><strong>{prompt.trim().replace(/\s+/g, " ").slice(0, 58)}{prompt.trim().length > 58 ? "…" : ""}</strong></div>
-        <div className="summary-status"><span className="summary-status-dot" /> Generation engine pending</div>
+        <div className="summary-project-copy"><span>{plan?.site_type || "NEW PROJECT"}</span><strong>{plan?.project_name || prompt.trim().replace(/\s+/g, " ").slice(0, 58)}{!plan && prompt.trim().length > 58 ? "…" : ""}</strong></div>
+        <div className={\`summary-status \${planningStatus}\`}><span className="summary-status-dot" /> {planningStatus === "success" ? "Plan ready" : planningStatus === "loading" ? "Planning in progress" : planningStatus === "error" ? "Plan not created" : "Waiting for planner"}</div>
         <button className="summary-edit-button" onClick={onEditBrief}>Edit brief <ArrowUpRight size={13} /></button>
       </div>
 
@@ -429,7 +446,7 @@ function GenerationWorkspace({ prompt, onEditBrief }) {
 
           <div className="canvas-tabs" role="tablist" aria-label="Build canvas views">
             <button role="tab" aria-selected={activeTab === "preview"} className={activeTab === "preview" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("preview")}><Eye size={14} /> Preview</button>
-            <button role="tab" aria-selected={activeTab === "structure"} className={activeTab === "structure" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("structure")}><ListTree size={14} /> Structure</button>
+            <button role="tab" aria-selected={activeTab === "structure"} className={activeTab === "structure" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("structure")}><ListTree size={14} /> Structure {plan && <span className="tab-count">{plan.pages.length}</span>}</button>
             <button role="tab" aria-selected={activeTab === "code"} className={activeTab === "code" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("code")}><Code2 size={14} /> Code</button>
           </div>
 
@@ -437,27 +454,82 @@ function GenerationWorkspace({ prompt, onEditBrief }) {
             <div className="preview-stage" role="tabpanel">
               <div className="preview-browser">
                 <div className="preview-browser-top"><span className="preview-browser-dots"><i /><i /><i /></span><span className="preview-browser-url"><LockKeyhole size={10} /> your-project.preview</span><span className="preview-browser-menu">•••</span></div>
-                <div className="preview-empty-state">
+                <div className={\`preview-empty-state \${planningStatus === "success" ? "plan-ready" : ""} \`}>
                   <div className="preview-empty-orbit orbit-left" /><div className="preview-empty-orbit orbit-right" />
-                  <div className="preview-empty-icon"><Sparkles size={25} /></div>
-                  <span className="preview-empty-kicker">YOUR CANVAS IS READY</span>
-                  <h3>Your website will<br /><span>take shape here.</span></h3>
-                  <p>Once the AI generation engine is connected, your live website preview will appear in this canvas.</p>
-                  <div className="preview-empty-pills"><span><Monitor size={12} /> Responsive preview</span><span><Code2 size={12} /> React project</span></div>
+                  {planningStatus === "loading" ? (
+                    <>
+                      <div className="preview-empty-icon planning-icon"><span className="workspace-spinner" /></div>
+                      <span className="preview-empty-kicker">GENESIS IS THINKING</span>
+                      <h3>Shaping your<br /><span>website plan.</span></h3>
+                      <p>Groq is interpreting your brief and organizing pages, features, and design direction.</p>
+                    </>
+                  ) : planningStatus === "error" ? (
+                    <>
+                      <div className="preview-empty-icon preview-error-icon"><Clock3 size={24} /></div>
+                      <span className="preview-empty-kicker">PLANNING COULD NOT FINISH</span>
+                      <h3>Let's get the<br /><span>planner connected.</span></h3>
+                      <p>{planningError || "Check the backend and Groq API configuration, then retry."}</p>
+                      <button className="workspace-retry-button" onClick={onRetryPlanning}>Retry planning <ArrowRight size={14} /></button>
+                    </>
+                  ) : planningStatus === "success" && plan ? (
+                    <>
+                      <div className="preview-empty-icon"><CheckCircle2 size={25} /></div>
+                      <span className="preview-empty-kicker">YOUR WEBSITE PLAN IS READY</span>
+                      <h3>{plan.project_name}<br /><span>is mapped out.</span></h3>
+                      <p>{plan.summary}</p>
+                      <div className="preview-empty-pills"><span><ListTree size={12} /> {plan.pages.length} planned pages</span><span><Sparkles size={12} /> {plan.key_features.length} key features</span></div>
+                      <small className="preview-next-step">Next: generate the React website and preview its real pages.</small>
+                    </>
+                  ) : (
+                    <>
+                      <div className="preview-empty-icon"><Sparkles size={25} /></div>
+                      <span className="preview-empty-kicker">YOUR CANVAS IS READY</span>
+                      <h3>Your website will<br /><span>take shape here.</span></h3>
+                      <p>Start a planning request to turn your prompt into a structured website brief.</p>
+                      <div className="preview-empty-pills"><span><Monitor size={12} /> Responsive preview</span><span><Code2 size={12} /> React project</span></div>
+                    </>
+                  )}
                 </div>
               </div>
-              <div className="preview-caption"><span><span className="caption-dot" /> PREVIEW NOT GENERATED</span><span>Waiting for generation engine</span></div>
+              <div className="preview-caption"><span><span className={\`caption-dot \${planningStatus === "success" ? "ready" : ""} \`} /> {planningStatus === "success" ? "PLAN GENERATED · PREVIEW PENDING" : planningStatus === "loading" ? "AI PLANNING IN PROGRESS" : planningStatus === "error" ? "PLANNING FAILED" : "PREVIEW NOT GENERATED"}</span><span>{planningStatus === "success" ? "Code generation is next" : planningStatus === "loading" ? "Waiting for Groq response" : planningStatus === "error" ? "Retry after checking setup" : "Waiting for planning"}</span></div>
             </div>
           )}
 
           {activeTab === "structure" && (
-            <div className="workspace-placeholder-panel" role="tabpanel">
-              <div className="placeholder-icon"><ListTree size={21} /></div>
-              <span className="panel-kicker">SITE ARCHITECTURE</span>
-              <h3>Your page structure will appear here.</h3>
-              <p>GENESIS will turn your brief into a clear sitemap, page sections, and reusable components.</p>
-              <div className="placeholder-lines"><i /><i /><i /></div>
-              <span className="pending-inline"><Clock3 size={12} /> Waiting for AI planning</span>
+            <div className="workspace-structure-panel" role="tabpanel">
+              {planningStatus === "success" && plan ? (
+                <>
+                  <div className="plan-overview">
+                    <span className="panel-kicker">AI WEBSITE BLUEPRINT</span>
+                    <h3>{plan.project_name}</h3>
+                    <strong>{plan.tagline}</strong>
+                    <p>{plan.summary}</p>
+                    <div className="plan-overview-meta"><span><b>Audience</b>{plan.target_audience}</span><span><b>Content tone</b>{plan.content_tone}</span></div>
+                  </div>
+                  <div className="plan-section-heading"><span className="panel-kicker">SITE MAP</span><span>{plan.pages.length} PAGES</span></div>
+                  <div className="planned-pages">
+                    {plan.pages.map((page, index) => (
+                      <article className="planned-page-card" key={page.slug}>
+                        <div className="planned-page-top"><span className="planned-page-index">{String(index + 1).padStart(2, "0")}</span><div><strong>{page.name}</strong><small>/{page.slug}</small></div><CheckCircle2 size={15} /></div>
+                        <p>{page.purpose}</p>
+                        <div className="planned-sections">{page.sections.map((section) => <span key={section}>{section}</span>)}</div>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="plan-section-heading"><span className="panel-kicker">KEY FEATURES</span><span>{plan.key_features.length} FEATURES</span></div>
+                  <div className="planned-feature-list">{plan.key_features.map((feature) => <span key={feature}><Check size={12} /> {feature}</span>)}</div>
+                  <div className="plan-design-direction"><span className="panel-kicker">DESIGN DIRECTION</span><h4>{plan.design_direction.visual_style}</h4><p>{plan.design_direction.layout_description}</p><div className="palette-swatches">{plan.design_direction.color_palette.map((color) => <span key={color}><i style={{ background: color }} />{color}</span>)}</div><small>{plan.design_direction.typography}</small><div className="planned-feature-list">{plan.design_direction.motion_and_interactions.map((item) => <span key={item}><Sparkles size={12} /> {item}</span>)}</div></div>
+                </>
+              ) : (
+                <div className="workspace-placeholder-panel">
+                  <div className="placeholder-icon"><ListTree size={21} /></div>
+                  <span className="panel-kicker">SITE ARCHITECTURE</span>
+                  <h3>{planningStatus === "loading" ? "Mapping your website." : planningStatus === "error" ? "Your plan hasn't been created yet." : "Your page structure will appear here."}</h3>
+                  <p>{planningStatus === "loading" ? "The AI planner is turning your brief into pages, sections, and features." : planningStatus === "error" ? planningError : "GENESIS will turn your brief into a clear sitemap, page sections, and reusable components."}</p>
+                  <div className="placeholder-lines"><i /><i /><i /></div>
+                  <span className="pending-inline"><Clock3 size={12} /> {planningStatus === "loading" ? "Working on your plan" : "Waiting for AI planning"}</span>
+                </div>
+              )}
             </div>
           )}
 
@@ -477,15 +549,16 @@ function GenerationWorkspace({ prompt, onEditBrief }) {
 
         <aside className="workspace-aside">
           <section className="build-status-card">
-            <div className="status-card-head"><div><span className="panel-kicker">BUILD STATUS</span><h3>Ready when you are.</h3></div><span className="status-pending-icon"><Clock3 size={16} /></span></div>
-            <div className="engine-status"><span className="engine-indicator" /><div><strong>AI engine not connected</strong><small>This is a frontend workspace preview.</small></div></div>
+            <div className="status-card-head"><div><span className="panel-kicker">BUILD STATUS</span><h3>{statusTitle}</h3></div><span className="status-pending-icon"><Clock3 size={16} /></span></div>
+            <div className={\`engine-status \${planningStatus}\`}><span className="engine-indicator" /><div><strong>{planningStatus === "success" ? "Groq planner connected" : planningStatus === "loading" ? "Groq is planning your website" : planningStatus === "error" ? "Planning request failed" : "Waiting for planning request"}</strong><small>{planningStatus === "success" ? \`Plan received from \${plan?.model || "Groq"}.\` : planningStatus === "loading" ? "Your brief is being processed." : planningStatus === "error" ? planningError : "The planner starts when you submit a brief."}</small></div></div>
             <div className="build-stage-list">
               {steps.map((step) => {
                 const Icon = step.icon;
-                return <div className="build-stage-row" key={step.number}><span className="build-stage-number">{step.number}</span><span className="build-stage-icon"><Icon size={14} /></span><div className="build-stage-copy"><strong>{step.title}</strong><small>{step.description}</small></div><span className="stage-pending">PENDING</span></div>;
+                return <div className={\`build-stage-row \${step.state}\`} key={step.number}><span className="build-stage-number">{step.number}</span><span className="build-stage-icon"><Icon size={14} /></span><div className="build-stage-copy"><strong>{step.title}</strong><small>{step.description}</small></div><span className="stage-pending">{step.label}</span></div>;
               })}
             </div>
-            <div className="status-card-foot"><ShieldCheck size={14} /><span>No generation or publishing has started yet.</span></div>
+            {planningStatus === "error" && <button className="workspace-retry-button full" onClick={onRetryPlanning}>Retry planning <ArrowRight size={14} /></button>}
+            <div className="status-card-foot"><ShieldCheck size={14} /><span>{planningStatus === "success" ? "Planning is complete. Website code has not been generated yet." : planningStatus === "loading" ? "Keep this page open while the planner works." : planningStatus === "error" ? "No website files have been generated or published." : "Nothing has been generated or published yet."}</span></div>
           </section>
 
           <section className="brief-review-card">
@@ -494,12 +567,13 @@ function GenerationWorkspace({ prompt, onEditBrief }) {
             <button className="edit-brief-link" onClick={onEditBrief}>Edit your description <ArrowRight size={14} /></button>
           </section>
 
-          <div className="workspace-next-note"><Sparkles size={15} /><span><strong>What happens next?</strong> The AI planner, code generator, build validator, and GitHub publisher will connect to this workspace in the next implementation phase.</span></div>
+          <div className="workspace-next-note"><Sparkles size={15} /><span><strong>{planningStatus === "success" ? "The plan is ready." : planningStatus === "error" ? "Check your setup." : "What happens next?"}</strong>{planningStatus === "success" ? "Next we will generate the React files from this blueprint, then build the live preview." : planningStatus === "error" ? "Make sure the backend is running and GROQ_API_KEY is set in backend/.env, then retry." : "The AI planner creates your website blueprint. Code generation, validation, and GitHub publishing follow."}</span></div>
         </aside>
       </div>
     </section>
   );
 }
+
 
 function ScrollProgress() {
   const [progress, setProgress] = useState(0);
@@ -532,11 +606,17 @@ export default function App() {
   const [prompt, setPrompt] = useState("");
   const [notice, setNotice] = useState("");
   const [showWorkspace, setShowWorkspace] = useState(false);
+  const [plan, setPlan] = useState(null);
+  const [planningStatus, setPlanningStatus] = useState("idle");
+  const [planningError, setPlanningError] = useState("");
 
   function navigate(view) {
     setActiveView(view);
     setShowWorkspace(false);
     setNotice("");
+    setPlan(null);
+    setPlanningStatus("idle");
+    setPlanningError("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -546,9 +626,38 @@ export default function App() {
       return;
     }
     setPrompt(template.prompt);
-    setNotice(`“${template.name}” added to your prompt. Make it yours by editing the description.`);
+    setNotice(\`“\${template.name}” added to your prompt. Make it yours by editing the description.\`);
     setShowWorkspace(false);
+    setPlan(null);
+    setPlanningStatus("idle");
+    setPlanningError("");
     navigate("create");
+  }
+
+  async function requestWebsitePlan() {
+    setPlanningStatus("loading");
+    setPlanningError("");
+    setPlan(null);
+
+    try {
+      const response = await fetch(\`\${API_BASE}/api/plan\`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: prompt.trim() })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail || \`Planning request failed (HTTP \${response.status}).\`);
+      }
+      if (!data.plan || !Array.isArray(data.plan.pages)) {
+        throw new Error("The planner returned an unexpected response. Please retry.");
+      }
+      setPlan(data.plan);
+      setPlanningStatus("success");
+    } catch (error) {
+      setPlanningError(error instanceof Error ? error.message : "Could not reach the GENESIS API.");
+      setPlanningStatus("error");
+    }
   }
 
   function handleGenerate(event) {
@@ -560,10 +669,15 @@ export default function App() {
     setNotice("");
     setShowWorkspace(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
+    void requestWebsitePlan();
   }
 
   function editBrief() {
     setShowWorkspace(false);
+    setNotice("");
+    setPlan(null);
+    setPlanningStatus("idle");
+    setPlanningError("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -575,7 +689,7 @@ export default function App() {
         <div className="top-strip"><div className="mobile-brand"><span className="brand-symbol"><WandSparkles size={17} /></span> genesis<span className="brand-period">.</span></div><div className="top-strip-right"><span className="beta-pill">BETA PREVIEW</span><div className="top-avatar">SS</div></div></div>
         <div className="active-view-content" key={activeView + (showWorkspace ? "-workspace" : "-page")}>
           {activeView === "create" && (showWorkspace
-            ? <GenerationWorkspace prompt={prompt} onEditBrief={editBrief} />
+            ? <GenerationWorkspace prompt={prompt} plan={plan} planningStatus={planningStatus} planningError={planningError} onEditBrief={editBrief} onRetryPlanning={requestWebsitePlan} />
             : <CreateView prompt={prompt} setPrompt={setPrompt} onChooseTemplate={chooseTemplate} notice={notice} onGenerate={handleGenerate} />)}
           {activeView === "templates" && <TemplatesView onChooseTemplate={chooseTemplate} />}
           {activeView === "projects" && <ProjectsView onNavigate={navigate} />}
