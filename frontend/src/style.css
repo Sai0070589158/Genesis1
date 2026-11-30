@@ -443,3 +443,61 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #9
 @media(max-width:1050px){.workspace-grid{grid-template-columns:minmax(0,1fr) 285px}.preview-empty-state h3{font-size:30px}}
 @media(max-width:850px){.workspace-grid{grid-template-columns:1fr}.workspace-aside{display:grid;grid-template-columns:1fr 1fr;align-items:start}.workspace-next-note{grid-column:1/-1}.preview-empty-state{min-height:390px}.preview-browser{min-height:425px}.preview-empty-state{min-height:390px}}
 @media(max-width:650px){.generation-workspace{padding-top:20px}.workspace-heading{align-items:flex-start;flex-direction:column}.workspace-title-line h2{font-size:18px}.workspace-title-line p{max-width:245px;font-size:9px;line-height:1.6}.workspace-mode-badge{margin-left:46px}.workspace-summary-bar{flex-wrap:wrap;gap:9px;padding:11px}.summary-project-copy{max-width:calc(100% - 55px)}.summary-status{margin-left:44px;font-size:8px}.summary-edit-button{margin-left:auto}.workspace-primary{padding:11px}.workspace-panel-head h3{font-size:14px}.canvas-tab{font-size:9px;padding:0 5px;gap:5px}.preview-browser{min-height:370px}.preview-empty-state{min-height:336px;padding:27px 17px}.preview-empty-state h3{font-size:27px}.preview-empty-state p{font-size:9px}.preview-empty-orbit{width:220px}.preview-empty-orbit.orbit-left{left:calc(50% - 110px)}.preview-empty-orbit.orbit-right{left:calc(50% - 110px)}.preview-caption{font-size:6px}.workspace-placeholder-panel,.workspace-code-panel{min-height:360px;padding-left:15px;padding-right:15px}.workspace-aside{grid-template-columns:1fr}.workspace-next-note{grid-column:auto}.app-footer{margin-top:32px}}
+
+
+/* Readability pass: preserve the visual language, improve small-screen typography */
+.panel-kicker{font-size:9px}
+.breadcrumb{font-size:10px}
+.side-label{font-size:10px}
+.workspace-copy span,.profile-copy span{font-size:10px}
+.workspace-title-line p{font-size:12px}
+.workspace-mode-badge{font-size:9px}
+.summary-project-copy>span{font-size:8px}
+.summary-project-copy strong{font-size:11px}
+.summary-status{font-size:10px}
+.summary-edit-button{font-size:10px}
+.viewport-label{font-size:10px}
+.canvas-zoom{font-size:9px}
+.canvas-tab{font-size:11px}
+.preview-browser-url{font-size:8px}
+.preview-empty-kicker{font-size:9px}
+.preview-empty-state p{font-size:11px}
+.preview-empty-pills span{font-size:9px}
+.preview-caption{font-size:8px}
+.placeholder-icon+.panel-kicker{font-size:9px}
+.workspace-placeholder-panel p{font-size:11px}
+.pending-inline{font-size:9px}
+.code-panel-toolbar{font-size:9px}
+.code-file-row{font-size:11px}
+.code-file-row small{font-size:8px}
+.code-panel-note{font-size:10px}
+.engine-status strong{font-size:10px}
+.engine-status small{font-size:9px}
+.build-stage-copy strong{font-size:9px}
+.build-stage-copy small{font-size:9px}
+.stage-pending{font-size:7px}
+.status-card-foot{font-size:9px}
+.brief-review-card>p{font-size:10px}
+.edit-brief-link{font-size:10px}
+.workspace-next-note{font-size:9px}
+.workspace-next-note strong{font-size:10px}
+.active-view-content{animation:active-view-enter .48s cubic-bezier(.2,.72,.2,1) both}
+@keyframes active-view-enter{from{opacity:0;transform:translate3d(0,10px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@media(max-width:650px){
+  .workspace-title-line p{font-size:10px}
+  .summary-project-copy>span{font-size:8px}
+  .summary-project-copy strong{font-size:10px}
+  .summary-status{font-size:9px}
+  .canvas-tab{font-size:10px}
+  .preview-empty-kicker{font-size:8px}
+  .preview-empty-state p{font-size:10px}
+  .preview-empty-pills span{font-size:8px}
+  .preview-caption{font-size:7px}
+  .workspace-placeholder-panel p{font-size:10px}
+  .code-file-row{font-size:10px}
+  .code-panel-note{font-size:9px}
+  .build-stage-copy strong{font-size:9px}
+  .build-stage-copy small{font-size:8px}
+  .status-card-foot,.workspace-next-note{font-size:9px}
+  .brief-review-card>p{font-size:10px}
+}
