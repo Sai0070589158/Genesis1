@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
 import {
-  ArrowDown, ArrowRight, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown,
-  CircleHelp, Code2, FileCode2, FolderOpen, Github, Globe2,
-  LayoutTemplate, Layers3, Monitor, Plus, Rocket, Settings2,
-  ShieldCheck, Sparkles, Store, WandSparkles
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BriefcaseBusiness, Check,
+  CheckCircle2, ChevronDown, CircleHelp, Clock3, Code2, Copy, Eye, FileCode2,
+  FolderOpen, Github, Globe2, LayoutTemplate, Layers3, ListTree, LockKeyhole,
+  Monitor, Plus, Rocket, Settings2, ShieldCheck, Sparkles, Store, WandSparkles
 } from "lucide-react";
 
 const examples = [
@@ -379,6 +379,128 @@ function ProjectsView({ onNavigate }) {
   );
 }
 
+function GenerationWorkspace({ prompt, onEditBrief }) {
+  const [activeTab, setActiveTab] = useState("preview");
+  const [copied, setCopied] = useState(false);
+
+  async function copyBrief() {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  const steps = [
+    { number: "01", title: "Understand your brief", description: "Extract pages, audience, and requirements.", icon: Eye },
+    { number: "02", title: "Plan the website", description: "Create a page map and component structure.", icon: ListTree },
+    { number: "03", title: "Design and develop", description: "Generate the responsive React experience.", icon: Code2 },
+    { number: "04", title: "Validate and publish", description: "Build, push to GitHub, and prepare deployment.", icon: Rocket }
+  ];
+
+  return (
+    <section className="generation-workspace">
+      <div className="workspace-heading">
+        <div>
+          <div className="breadcrumb">WORKSPACE <span>/</span> NEW WEBSITE <span>/</span> BUILD STUDIO</div>
+          <div className="workspace-title-line">
+            <button className="back-to-brief" onClick={onEditBrief} aria-label="Back to prompt editor"><ArrowLeft size={16} /></button>
+            <div><h2>Your build workspace</h2><p>Review your brief and follow the steps toward a live website.</p></div>
+          </div>
+        </div>
+        <span className="workspace-mode-badge"><span /> FRONTEND PREVIEW</span>
+      </div>
+
+      <div className="workspace-summary-bar">
+        <div className="summary-project-mark"><WandSparkles size={18} /></div>
+        <div className="summary-project-copy"><span>NEW PROJECT</span><strong>{prompt.trim().replace(/\s+/g, " ").slice(0, 58)}{prompt.trim().length > 58 ? "…" : ""}</strong></div>
+        <div className="summary-status"><span className="summary-status-dot" /> Generation engine pending</div>
+        <button className="summary-edit-button" onClick={onEditBrief}>Edit brief <ArrowUpRight size={13} /></button>
+      </div>
+
+      <div className="workspace-grid">
+        <div className="workspace-primary">
+          <div className="workspace-panel-head">
+            <div><span className="panel-kicker">YOUR WEBSITE</span><h3>Build canvas</h3></div>
+            <div className="canvas-toolbar"><span className="viewport-label"><Monitor size={13} /> Desktop</span><span className="canvas-zoom">100%</span></div>
+          </div>
+
+          <div className="canvas-tabs" role="tablist" aria-label="Build canvas views">
+            <button role="tab" aria-selected={activeTab === "preview"} className={activeTab === "preview" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("preview")}><Eye size={14} /> Preview</button>
+            <button role="tab" aria-selected={activeTab === "structure"} className={activeTab === "structure" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("structure")}><ListTree size={14} /> Structure</button>
+            <button role="tab" aria-selected={activeTab === "code"} className={activeTab === "code" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("code")}><Code2 size={14} /> Code</button>
+          </div>
+
+          {activeTab === "preview" && (
+            <div className="preview-stage" role="tabpanel">
+              <div className="preview-browser">
+                <div className="preview-browser-top"><span className="preview-browser-dots"><i /><i /><i /></span><span className="preview-browser-url"><LockKeyhole size={10} /> your-project.preview</span><span className="preview-browser-menu">•••</span></div>
+                <div className="preview-empty-state">
+                  <div className="preview-empty-orbit orbit-left" /><div className="preview-empty-orbit orbit-right" />
+                  <div className="preview-empty-icon"><Sparkles size={25} /></div>
+                  <span className="preview-empty-kicker">YOUR CANVAS IS READY</span>
+                  <h3>Your website will<br /><span>take shape here.</span></h3>
+                  <p>Once the AI generation engine is connected, your live website preview will appear in this canvas.</p>
+                  <div className="preview-empty-pills"><span><Monitor size={12} /> Responsive preview</span><span><Code2 size={12} /> React project</span></div>
+                </div>
+              </div>
+              <div className="preview-caption"><span><span className="caption-dot" /> PREVIEW NOT GENERATED</span><span>Waiting for generation engine</span></div>
+            </div>
+          )}
+
+          {activeTab === "structure" && (
+            <div className="workspace-placeholder-panel" role="tabpanel">
+              <div className="placeholder-icon"><ListTree size={21} /></div>
+              <span className="panel-kicker">SITE ARCHITECTURE</span>
+              <h3>Your page structure will appear here.</h3>
+              <p>GENESIS will turn your brief into a clear sitemap, page sections, and reusable components.</p>
+              <div className="placeholder-lines"><i /><i /><i /></div>
+              <span className="pending-inline"><Clock3 size={12} /> Waiting for AI planning</span>
+            </div>
+          )}
+
+          {activeTab === "code" && (
+            <div className="workspace-code-panel" role="tabpanel">
+              <div className="code-panel-toolbar"><span><Code2 size={14} /> PROJECT FILES</span><span className="pending-inline"><Clock3 size={12} /> Not generated</span></div>
+              <div className="code-file-row root"><span>⌄</span><FolderOpen size={15} /> generated-website</div>
+              <div className="code-file-row muted"><span>›</span><FolderOpen size={15} /> src <small>Pending</small></div>
+              <div className="code-file-row muted"><span>›</span><FolderOpen size={15} /> public <small>Pending</small></div>
+              <div className="code-file-row muted"><span>·</span><FileCode2 size={15} /> package.json <small>Pending</small></div>
+              <div className="code-file-row muted"><span>·</span><FileCode2 size={15} /> index.html <small>Pending</small></div>
+              <div className="code-file-row muted"><span>·</span><FileCode2 size={15} /> README.md <small>Pending</small></div>
+              <div className="code-panel-note"><LockKeyhole size={13} /> Source files will appear after code generation is connected.</div>
+            </div>
+          )}
+        </div>
+
+        <aside className="workspace-aside">
+          <section className="build-status-card">
+            <div className="status-card-head"><div><span className="panel-kicker">BUILD STATUS</span><h3>Ready when you are.</h3></div><span className="status-pending-icon"><Clock3 size={16} /></span></div>
+            <div className="engine-status"><span className="engine-indicator" /><div><strong>AI engine not connected</strong><small>This is a frontend workspace preview.</small></div></div>
+            <div className="build-stage-list">
+              {steps.map((step) => {
+                const Icon = step.icon;
+                return <div className="build-stage-row" key={step.number}><span className="build-stage-number">{step.number}</span><span className="build-stage-icon"><Icon size={14} /></span><div className="build-stage-copy"><strong>{step.title}</strong><small>{step.description}</small></div><span className="stage-pending">PENDING</span></div>;
+              })}
+            </div>
+            <div className="status-card-foot"><ShieldCheck size={14} /><span>No generation or publishing has started yet.</span></div>
+          </section>
+
+          <section className="brief-review-card">
+            <div className="brief-review-head"><span className="panel-kicker">YOUR BRIEF</span><button onClick={copyBrief} aria-label="Copy website brief">{copied ? <Check size={14} /> : <Copy size={14} />}</button></div>
+            <p>{prompt}</p>
+            <button className="edit-brief-link" onClick={onEditBrief}>Edit your description <ArrowRight size={14} /></button>
+          </section>
+
+          <div className="workspace-next-note"><Sparkles size={15} /><span><strong>What happens next?</strong> The AI planner, code generator, build validator, and GitHub publisher will connect to this workspace in the next implementation phase.</span></div>
+        </aside>
+      </div>
+    </section>
+  );
+}
+
 function ScrollProgress() {
   const [progress, setProgress] = useState(0);
 
@@ -409,9 +531,11 @@ export default function App() {
   const [activeView, setActiveView] = useState("create");
   const [prompt, setPrompt] = useState("");
   const [notice, setNotice] = useState("");
+  const [showWorkspace, setShowWorkspace] = useState(false);
 
   function navigate(view) {
     setActiveView(view);
+    setShowWorkspace(false);
     setNotice("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -423,6 +547,7 @@ export default function App() {
     }
     setPrompt(template.prompt);
     setNotice(`“${template.name}” added to your prompt. Make it yours by editing the description.`);
+    setShowWorkspace(false);
     navigate("create");
   }
 
@@ -432,7 +557,14 @@ export default function App() {
       setNotice("Add a little more detail (at least 20 characters) so your website has a clear direction.");
       return;
     }
-    setNotice("Your brief is ready. The AI generation, preview, and publishing workflow will be connected in the next build phase.");
+    setNotice("");
+    setShowWorkspace(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function editBrief() {
+    setShowWorkspace(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   return (
@@ -441,8 +573,10 @@ export default function App() {
       <Sidebar activeView={activeView} onNavigate={navigate} />
       <main className="main-content">
         <div className="top-strip"><div className="mobile-brand"><span className="brand-symbol"><WandSparkles size={17} /></span> genesis<span className="brand-period">.</span></div><div className="top-strip-right"><span className="beta-pill">BETA PREVIEW</span><div className="top-avatar">SS</div></div></div>
-        <div className="active-view-content" key={activeView}>
-          {activeView === "create" && <CreateView prompt={prompt} setPrompt={setPrompt} onChooseTemplate={chooseTemplate} notice={notice} onGenerate={handleGenerate} />}
+        <div className="active-view-content" key={activeView + (showWorkspace ? "-workspace" : "-page")}>
+          {activeView === "create" && (showWorkspace
+            ? <GenerationWorkspace prompt={prompt} onEditBrief={editBrief} />
+            : <CreateView prompt={prompt} setPrompt={setPrompt} onChooseTemplate={chooseTemplate} notice={notice} onGenerate={handleGenerate} />)}
           {activeView === "templates" && <TemplatesView onChooseTemplate={chooseTemplate} />}
           {activeView === "projects" && <ProjectsView onNavigate={navigate} />}
         </div>
