@@ -77,7 +77,7 @@ def _validate_project(project_dir: Path) -> None:
 
 
 def _docker_command(project_dir: Path, network: str, command: str) -> list[str]:
-    mount = f"{project_dir.resolve()}:/workspace"
+    source_path = str(project_dir.resolve())
     return [
         "docker", "run", "--rm",
         "--network", network,
@@ -89,7 +89,7 @@ def _docker_command(project_dir: Path, network: str, command: str) -> list[str]:
         "--user", "1000:1000",
         "--read-only",
         "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m",
-        "--mount", f"type=bind,source={mount.split(':/workspace')[0]},target=/workspace",
+        "--mount", f"type=bind,source={source_path},target=/workspace",
         "--workdir", "/workspace",
         "--env", "HOME=/tmp",
         NODE_IMAGE,
