@@ -433,7 +433,7 @@ function GenerationWorkspace({
       <div className="workspace-summary-bar">
         <div className="summary-project-mark"><WandSparkles size={18} /></div>
         <div className="summary-project-copy"><span>{plan?.site_type || "NEW PROJECT"}</span><strong>{plan?.project_name || prompt.trim().replace(/\s+/g, " ").slice(0, 58)}{!plan && prompt.trim().length > 58 ? "…" : ""}</strong></div>
-        <div className={\`summary-status \${planningStatus}\`}><span className="summary-status-dot" /> {planningStatus === "success" ? "Plan ready" : planningStatus === "loading" ? "Planning in progress" : planningStatus === "error" ? "Plan not created" : "Waiting for planner"}</div>
+        <div className={`summary-status ${planningStatus}`}><span className="summary-status-dot" /> {planningStatus === "success" ? "Plan ready" : planningStatus === "loading" ? "Planning in progress" : planningStatus === "error" ? "Plan not created" : "Waiting for planner"}</div>
         <button className="summary-edit-button" onClick={onEditBrief}>Edit brief <ArrowUpRight size={13} /></button>
       </div>
 
@@ -454,7 +454,7 @@ function GenerationWorkspace({
             <div className="preview-stage" role="tabpanel">
               <div className="preview-browser">
                 <div className="preview-browser-top"><span className="preview-browser-dots"><i /><i /><i /></span><span className="preview-browser-url"><LockKeyhole size={10} /> your-project.preview</span><span className="preview-browser-menu">•••</span></div>
-                <div className={\`preview-empty-state \${planningStatus === "success" ? "plan-ready" : ""} \`}>
+                <div className={`preview-empty-state ${planningStatus === "success" ? "plan-ready" : ""} `}>
                   <div className="preview-empty-orbit orbit-left" /><div className="preview-empty-orbit orbit-right" />
                   {planningStatus === "loading" ? (
                     <>
@@ -491,7 +491,7 @@ function GenerationWorkspace({
                   )}
                 </div>
               </div>
-              <div className="preview-caption"><span><span className={\`caption-dot \${planningStatus === "success" ? "ready" : ""} \`} /> {planningStatus === "success" ? "PLAN GENERATED · PREVIEW PENDING" : planningStatus === "loading" ? "AI PLANNING IN PROGRESS" : planningStatus === "error" ? "PLANNING FAILED" : "PREVIEW NOT GENERATED"}</span><span>{planningStatus === "success" ? "Code generation is next" : planningStatus === "loading" ? "Waiting for Groq response" : planningStatus === "error" ? "Retry after checking setup" : "Waiting for planning"}</span></div>
+              <div className="preview-caption"><span><span className={`caption-dot ${planningStatus === "success" ? "ready" : ""} `} /> {planningStatus === "success" ? "PLAN GENERATED · PREVIEW PENDING" : planningStatus === "loading" ? "AI PLANNING IN PROGRESS" : planningStatus === "error" ? "PLANNING FAILED" : "PREVIEW NOT GENERATED"}</span><span>{planningStatus === "success" ? "Code generation is next" : planningStatus === "loading" ? "Waiting for Groq response" : planningStatus === "error" ? "Retry after checking setup" : "Waiting for planning"}</span></div>
             </div>
           )}
 
@@ -550,11 +550,11 @@ function GenerationWorkspace({
         <aside className="workspace-aside">
           <section className="build-status-card">
             <div className="status-card-head"><div><span className="panel-kicker">BUILD STATUS</span><h3>{statusTitle}</h3></div><span className="status-pending-icon"><Clock3 size={16} /></span></div>
-            <div className={\`engine-status \${planningStatus}\`}><span className="engine-indicator" /><div><strong>{planningStatus === "success" ? "Groq planner connected" : planningStatus === "loading" ? "Groq is planning your website" : planningStatus === "error" ? "Planning request failed" : "Waiting for planning request"}</strong><small>{planningStatus === "success" ? \`Plan received from \${plan?.model || "Groq"}.\` : planningStatus === "loading" ? "Your brief is being processed." : planningStatus === "error" ? planningError : "The planner starts when you submit a brief."}</small></div></div>
+            <div className={`engine-status ${planningStatus}`}><span className="engine-indicator" /><div><strong>{planningStatus === "success" ? "Groq planner connected" : planningStatus === "loading" ? "Groq is planning your website" : planningStatus === "error" ? "Planning request failed" : "Waiting for planning request"}</strong><small>{planningStatus === "success" ? `Plan received from ${plan?.model || "Groq"}.` : planningStatus === "loading" ? "Your brief is being processed." : planningStatus === "error" ? planningError : "The planner starts when you submit a brief."}</small></div></div>
             <div className="build-stage-list">
               {steps.map((step) => {
                 const Icon = step.icon;
-                return <div className={\`build-stage-row \${step.state}\`} key={step.number}><span className="build-stage-number">{step.number}</span><span className="build-stage-icon"><Icon size={14} /></span><div className="build-stage-copy"><strong>{step.title}</strong><small>{step.description}</small></div><span className="stage-pending">{step.label}</span></div>;
+                return <div className={`build-stage-row ${step.state}`} key={step.number}><span className="build-stage-number">{step.number}</span><span className="build-stage-icon"><Icon size={14} /></span><div className="build-stage-copy"><strong>{step.title}</strong><small>{step.description}</small></div><span className="stage-pending">{step.label}</span></div>;
               })}
             </div>
             {planningStatus === "error" && <button className="workspace-retry-button full" onClick={onRetryPlanning}>Retry planning <ArrowRight size={14} /></button>}
@@ -626,7 +626,7 @@ export default function App() {
       return;
     }
     setPrompt(template.prompt);
-    setNotice(\`“\${template.name}” added to your prompt. Make it yours by editing the description.\`);
+    setNotice(`“${template.name}” added to your prompt. Make it yours by editing the description.`);
     setShowWorkspace(false);
     setPlan(null);
     setPlanningStatus("idle");
@@ -640,14 +640,14 @@ export default function App() {
     setPlan(null);
 
     try {
-      const response = await fetch(\`\${API_BASE}/api/plan\`, {
+      const response = await fetch(`${API_BASE}/api/plan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: prompt.trim() })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.detail || \`Planning request failed (HTTP \${response.status}).\`);
+        throw new Error(data.detail || `Planning request failed (HTTP ${response.status}).`);
       }
       if (!data.plan || !Array.isArray(data.plan.pages)) {
         throw new Error("The planner returned an unexpected response. Please retry.");
