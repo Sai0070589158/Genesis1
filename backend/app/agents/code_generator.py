@@ -133,12 +133,31 @@ def _validate_generated_files(payload: GeneratedFilesPayload) -> list[GeneratedF
         raise PlannerResponseError("Generated package.json has invalid scripts or dependency sections.")
     if package.get("type") != "module":
         raise PlannerResponseError('Generated package.json must set "type": "module".')
-    if scripts.get("build") != "vite build":
-        raise PlannerResponseError('Generated package.json must include "build": "vite build".')
-    if not all(name in dependencies for name in ("react", "react-dom", "lucide-react")):
-        raise PlannerResponseError("Generated package.json is missing required React dependencies.")
-    if not all(name in dev_dependencies for name in ("vite", "@vitejs/plugin-react")):
-        raise PlannerResponseError("Generated package.json is missing Vite development dependencies.")
+
+    expected_scripts = {
+        "dev": "vite",
+        "build": "vite build",
+        "preview": "vite preview",
+    }
+    if scripts != expected_scripts:
+        raise PlannerResponseError(
+            "Generated package.json contains unsupported or missing npm scripts."
+        )
+
+    allowed_dependencies = {"react", "react-dom", "lucide-react"}
+    allowed_dev_dependencies = {"vite", "@vitejs/plugin-react"}
+    if set(dependencies) != allowed_dependencies:
+        raise PlannerResponseError(
+            "Generated package.json must use only the approved runtime dependencies."
+        )
+    if set(dev_dependencies) != allowed_dev_dependencies:
+        raise PlannerResponseError(
+            "Generated package.json must use only the approved Vite development dependencies."
+        )
+
+    for version in list(dependencies.values()) + list(dev_dependencies.values()):
+        if not isinstance(version, str) or not version.startswith(("^", "~")):
+            raise PlannerResponseError("Generated dependency versions must use semver ranges.")
 
     return [by_path[path] for path in sorted(by_path)]
 
