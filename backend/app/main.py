@@ -1,7 +1,9 @@
 import asyncio
 import logging
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agents.code_generator import create_react_project
@@ -22,7 +24,13 @@ from app.schemas import (
     HealthResponse,
     PlanResponse,
 )
-from app.services.project_store import save_generated_project
+from app.services.project_store import get_project_directory, save_generated_project
+from app.services.build_service import (
+    BuildEnvironmentError,
+    BuildFailedError,
+    BuildInputError,
+    build_generated_project,
+)
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -156,3 +164,83 @@ async def generate_website(request: CodeGenerationRequest):
         project_name=request.plan.project_name,
         files=files,
     )
+
+@app.post("/api/projects/{project_id}/build")
+async def build_project(project_id: str):
+    """Build a generated website inside a restricted Docker container."""
+    try:
+        return await asyncio.to_thread(build_generated_project, project_id)
+    except BuildEnvironmentError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except BuildInputError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except BuildFailedError as exc:
+        logger.warning("Generated project build failed: %s", str(exc)[-1500:])
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+_PREVIEW_HEADERS = {
+    "Access-Control-Allow-Origin": "*",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+_PREVIEW_CSP = (
+    "default-src 'none'; "
+    "script-src http://localhost:8000 http://127.0.0.1:8000 'unsafe-inline' 'unsafe-eval'; "
+    "style-src http://localhost:8000 http://127.0.0.1:8000 https: 'unsafe-inline'; "
+    "img-src http: https: data: blob:; "
+    "font-src http: https: data:; "
+    "media-src http: https: data: blob:; "
+    "connect-src 'none'; form-action 'none'; base-uri 'none'; "
+    "object-src 'none'; frame-src 'none'"
+)
+
+
+def _serve_preview_file(project_id: str, asset_path: str = ""):
+    try:
+        project_dir = get_project_directory(project_id)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail="Generated project was not found.") from exc
+
+    dist_dir = (project_dir / "dist").resolve()
+    try:
+        dist_dir.relative_to(project_dir.resolve())
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Preview path is invalid.") from exc
+
+    relative = asset_path or "index.html"
+    if "\\\\" in relative or Path(relative).is_absolute() or ".." in Path(relative).parts:
+        raise HTTPException(status_code=404, detail="Preview path is invalid.")
+
+    target = (dist_dir / relative).resolve()
+    try:
+        target.relative_to(dist_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Preview path is invalid.") from exc
+
+    if not target.is_file():
+        if not Path(relative).suffix:
+            target = dist_dir / "index.html"
+        else:
+            raise HTTPException(status_code=404, detail="Preview asset was not found.")
+
+    if not target.is_file() or target.is_symlink():
+        raise HTTPException(status_code=404, detail="Preview has not been built yet.")
+
+    headers = dict(_PREVIEW_HEADERS)
+    if target.name.lower() == "index.html":
+        headers["Content-Security-Policy"] = _PREVIEW_CSP
+    return FileResponse(target, headers=headers)
+
+
+@app.get("/api/projects/{project_id}/preview/")
+async def preview_project(project_id: str):
+    """Serve the production build as a sandbox-friendly static preview."""
+    return _serve_preview_file(project_id)
+
+
+@app.get("/api/projects/{project_id}/preview/{asset_path:path}")
+async def preview_project_asset(project_id: str, asset_path: str):
+    """Serve a built asset or fall back to index.html for client-side routes."""
+    return _serve_preview_file(project_id, asset_path)
