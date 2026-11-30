@@ -66,8 +66,22 @@ Project requirements:
   so the static build can later be hosted from a repository subpath.
 - index.html must have a useful title, description, viewport, and root element.
 - src/main.jsx must mount src/App.jsx and import src/styles.css.
-- src/App.jsx must export a default React component and implement the pages,
-  sections, and features in the supplied plan as a cohesive single-page site.
+- src/App.jsx must export a default React component and implement every
+  planned page as a distinct page view with its own route, not as one long page.
+- Implement lightweight client-side routing with the browser History API
+  (window.history.pushState, popstate, and React state); do not add dependencies.
+- Map the Home page to "/" and each other planned page to "/<slug>" using its
+  exact slug from the approved plan. Render only the active route's page view.
+- Navigation links must change the URL and render the corresponding page view.
+  Browser Back and Forward must work. Directly opening or refreshing a known
+  route must work with the hosting platform's SPA fallback.
+- Keep each page focused on its own purpose and sections. Shared header,
+  navigation, footer, typography, and visual language may be reused across pages.
+- The Home page should be a complete homepage preview with a concise selection
+  of featured content and links to the other pages. Do not append every other
+  page's full content below the Home page.
+- Use internal page navigation for planned pages; use in-page anchors only for
+  sections within the currently active page.
 - src/styles.css must contain all required styling and responsive breakpoints.
 - README.md must explain how to install, run, and build this generated project.
 - Keep all generated source inside the allowed file paths listed above.
@@ -191,7 +205,10 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                         f"{plan_json}\n\n"
                         "Return all seven files with full source code. Make the "
                         "home page especially polished and implement the listed "
-                        "pages as sections with working in-page navigation."
+                        "page views with separate browser routes using the approved page slugs. Render only "
+                            "the active page, support browser Back/Forward and direct route "
+                            "loads, and keep the homepage concise rather than placing the "
+                            "entire sitemap on one long scrolling page."
                     ),
                 },
             ],
