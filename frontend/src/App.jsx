@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import {
   ArrowRight, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown,
   CircleHelp, Code2, FileCode2, FolderOpen, Github, Globe2,
