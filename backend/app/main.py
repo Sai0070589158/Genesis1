@@ -210,7 +210,7 @@ def _serve_preview_file(project_id: str, asset_path: str = ""):
         raise HTTPException(status_code=404, detail="Preview path is invalid.") from exc
 
     relative = asset_path or "index.html"
-    if "\\\\" in relative or Path(relative).is_absolute() or ".." in Path(relative).parts:
+    if chr(92) in relative or Path(relative).is_absolute() or ".." in Path(relative).parts:
         raise HTTPException(status_code=404, detail="Preview path is invalid.")
 
     target = (dist_dir / relative).resolve()
