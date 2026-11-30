@@ -63,8 +63,37 @@ Content-Type: application/json
 
 The response contains a validated plan with project details, pages, sections, features, visual direction, and responsive requirements. Check `GET /api/status` to see whether a Groq key is configured and which model is selected. The default model is `openai/gpt-oss-120b`.
 
-## Current milestone
+## Website code-generation milestone
 
-Implemented: React/Vite interface, generation workspace UI, FastAPI scaffold, Groq-backed website planning endpoint, and structured plan validation.
+GENESIS now includes a second AI agent that takes the approved website plan and returns a complete React + Vite source project.
 
-Not yet implemented: React source-code generation, generated-site live preview, build validation/repair, automatic GitHub repository creation/publishing, and GitHub Pages deployment.
+### Generate React source files
+
+The `POST /api/generate` endpoint accepts the original prompt and the validated `plan` returned by `POST /api/plan`. It generates and validates these files:
+
+- `package.json`
+- `index.html`
+- `vite.config.js`
+- `src/main.jsx`
+- `src/App.jsx`
+- `src/styles.css`
+- `README.md`
+
+The backend stores each generated project in `backend/generated_projects/<project_id>/`. The generated code is returned to the frontend so the Build Studio Code tab can display and copy each file. Generated code is not executed by the API.
+
+### Current milestone
+
+Implemented:
+- React/Vite GENESIS interface and responsive generation workspace.
+- Groq-backed website planning endpoint with validated structured plans.
+- Groq-backed React + Vite code-generation agent.
+- Required-file, path allowlist, project-size, and package.json validation.
+- Server-side local project storage with generated project IDs.
+- Frontend loading, success, error, retry, and generated-source browsing states.
+
+Still to implement:
+- Run a production build on generated projects and repair build errors.
+- Serve a safe live preview of the generated site.
+- Download generated projects as ZIP files.
+- Automatically create GitHub repositories, push source, and deploy with GitHub Pages.
+- User accounts and persistent project history.
