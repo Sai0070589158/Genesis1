@@ -117,8 +117,12 @@ def create_website_plan(prompt: str) -> WebsitePlan:
         logger.warning("Groq planning request failed with status %s.", status_code)
         raise PlannerUpstreamError("Groq planning request failed.") from exc
 
-    content = completion.choices[0].message.content
-    if not content or not content.strip():
+    try:
+        content = completion.choices[0].message.content
+    except (IndexError, AttributeError, TypeError) as exc:
+        raise PlannerResponseError("Groq returned an unexpected response structure.") from exc
+
+    if not isinstance(content, str) or not content.strip():
         raise PlannerResponseError("Groq returned an empty response.")
 
     try:
