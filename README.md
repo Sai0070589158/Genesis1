@@ -39,5 +39,32 @@ npm run dev
 
 Copy `backend/.env.example` to `backend/.env` and set the required secrets locally. Never commit API keys or GitHub tokens.
 
+## AI planning milestone
+
+The first AI capability converts a natural-language brief into a structured website plan.
+
+### Configure Groq locally
+
+1. Create a Groq API key in the Groq console.
+2. Copy `backend/.env.example` to `backend/.env`.
+3. Set `GROQ_API_KEY` in `backend/.env`. Never put this key in frontend files or commit it.
+4. Install backend dependencies and run the API as shown above.
+
+### Planning endpoint
+
+```http
+POST /api/plan
+Content-Type: application/json
+
+{
+  "prompt": "Create a premium hotel website with room listings and a contact page."
+}
+```
+
+The response contains a validated plan with project details, pages, sections, features, visual direction, and responsive requirements. Check `GET /api/status` to see whether a Groq key is configured.
+
 ## Current milestone
-Foundation: application scaffold, health endpoint, frontend shell, and environment configuration. AI generation, GitHub publishing, and Pages deployment are subsequent milestones.
+
+Implemented: React/Vite interface, generation workspace UI, FastAPI scaffold, Groq-backed website planning endpoint, and structured plan validation.
+
+Not yet implemented: React source-code generation, generated-site live preview, build validation/repair, automatic GitHub repository creation/publishing, and GitHub Pages deployment.
