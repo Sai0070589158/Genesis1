@@ -26,6 +26,10 @@ class PlannerAuthenticationError(PlannerError):
     """Raised when Groq rejects the configured API key."""
 
 
+class PlannerModelUnavailableError(PlannerError):
+    """Raised when the configured Groq model is unavailable to the account."""
+
+
 class PlannerResponseError(PlannerError):
     """Raised when the model response is not a valid website plan."""
 
@@ -114,6 +118,10 @@ def create_website_plan(prompt: str) -> WebsitePlan:
             raise PlannerRateLimitError("Groq rate limit reached.") from exc
         if status_code in (401, 403):
             raise PlannerAuthenticationError("Groq authentication failed.") from exc
+        if status_code == 404:
+            raise PlannerModelUnavailableError(
+                f"Configured Groq model '{settings.groq_model}' is unavailable."
+            ) from exc
         logger.warning("Groq planning request failed with status %s.", status_code)
         raise PlannerUpstreamError("Groq planning request failed.") from exc
 
