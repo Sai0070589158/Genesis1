@@ -171,7 +171,7 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
 
     client = Groq(
         api_key=api_key,
-        timeout=settings.groq_timeout_seconds,
+        timeout=max(settings.groq_timeout_seconds, 120),
         max_retries=1,
     )
     plan_json = json.dumps(plan.model_dump(), ensure_ascii=False, indent=2)
