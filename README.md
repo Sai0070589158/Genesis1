@@ -46,8 +46,8 @@ The first AI capability converts a natural-language brief into a structured webs
 ### Configure Groq locally
 
 1. Create a Groq API key in the Groq console.
-2. Copy `backend/.env.example` to `backend/.env`.
-3. Set `GROQ_API_KEY` in `backend/.env`. Never put this key in frontend files or commit it.
+2. Copy `backend/.env.example` to `backend/.env` (or update the existing file).
+3. Set `GROQ_API_KEY` and `GROQ_MODEL=openai/gpt-oss-120b` in `backend/.env`. Never put the key in frontend files or commit it.
 4. Install backend dependencies and run the API as shown above.
 
 ### Planning endpoint
@@ -61,7 +61,7 @@ Content-Type: application/json
 }
 ```
 
-The response contains a validated plan with project details, pages, sections, features, visual direction, and responsive requirements. Check `GET /api/status` to see whether a Groq key is configured.
+The response contains a validated plan with project details, pages, sections, features, visual direction, and responsive requirements. Check `GET /api/status` to see whether a Groq key is configured and which model is selected. The default model is `openai/gpt-oss-120b`.
 
 ## Current milestone
 
