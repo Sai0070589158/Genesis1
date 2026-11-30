@@ -597,3 +597,44 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #9
 .preview-next-step{max-width:340px}
 @media(max-width:850px){.workspace-code-browser{grid-template-columns:170px minmax(0,1fr)}}
 @media(max-width:650px){.workspace-code-browser{grid-template-columns:1fr;min-height:0}.generated-file-tree{display:flex;flex-wrap:wrap;gap:4px;padding:8px;border-right:0;border-bottom:1px solid #2a3e54}.generated-tree-heading{width:100%;padding-bottom:8px}.generated-file{width:auto;max-width:100%;margin-top:0;font-size:8px}.generated-code-viewer pre{max-height:380px;font-size:8px}.generated-code-toolbar{height:36px}.workspace-code-cta{width:100%}}
+
+
+/* Generated website preview and build feedback */
+.generated-preview-wrap {
+  min-height: 445px;
+  height: clamp(445px, 68vh, 760px);
+  background: #fff;
+}
+.generated-preview-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 445px;
+  border: 0;
+  background: #fff;
+}
+.build-error-output {
+  width: min(100%, 520px);
+  max-height: 116px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid rgba(218, 126, 126, .35);
+  border-radius: 7px;
+  background: rgba(90, 35, 39, .22);
+  color: #e6b2b2;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 8px/1.55 'DM Mono', monospace;
+}
+@media (max-width: 720px) {
+  .generated-preview-wrap,
+  .generated-preview-frame {
+    min-height: 440px;
+    height: 64vh;
+  }
+  .build-error-output {
+    max-height: 150px;
+    font-size: 7px;
+  }
+}
