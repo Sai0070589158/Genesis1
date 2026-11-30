@@ -81,7 +81,7 @@ The `POST /api/generate` endpoint accepts the original prompt and the validated 
 
 The backend stores each generated project in `backend/generated_projects/<project_id>/`. The generated code is returned to the frontend so the Build Studio Code tab can display and copy each file. Generated code is not executed by the API.
 
-### Current milestone
+### Build validation and live preview milestone
 
 Implemented:
 - React/Vite GENESIS interface and responsive generation workspace.
@@ -89,11 +89,22 @@ Implemented:
 - Groq-backed React + Vite code-generation agent.
 - Required-file, path allowlist, project-size, and package.json validation.
 - Server-side local project storage with generated project IDs.
-- Frontend loading, success, error, retry, and generated-source browsing states.
+- Sandboxed production build using Docker Desktop.
+- Approved dependency versions only; npm lifecycle scripts are disabled during installation.
+- Production build runs in a second container with networking disabled, resource limits, a read-only container filesystem, and only the generated project mounted.
+- Built static files are served through a path-checked preview endpoint and shown in a sandboxed iframe.
+- Frontend build status, error, retry, and live-preview states.
+
+### Build validation setup
+
+Docker Desktop must be installed and running before using **Build and preview**. The backend uses the Docker CLI and the official `node:22-alpine` image. The first build may need to download that image and the approved npm packages.
+
+The backend exposes:
+- `POST /api/projects/{project_id}/build` to install approved packages and run the production build in isolation.
+- `GET /api/projects/{project_id}/preview/` to serve the completed static preview.
 
 Still to implement:
-- Run a production build on generated projects and repair build errors.
-- Serve a safe live preview of the generated site.
+- Automatic repair of common build errors.
 - Download generated projects as ZIP files.
 - Automatically create GitHub repositories, push source, and deploy with GitHub Pages.
 - User accounts and persistent project history.
