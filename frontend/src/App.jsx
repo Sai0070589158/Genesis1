@@ -384,7 +384,9 @@ function ProjectsView({ onNavigate }) {
 function GenerationWorkspace({
   prompt, plan, planningStatus, planningError,
   generatedProject, generationStatus, generationError,
-  onEditBrief, onRetryPlanning, onGenerateCode, onRetryGeneration
+  buildStatus, buildError,
+  onEditBrief, onRetryPlanning, onGenerateCode, onRetryGeneration,
+  onBuildProject, onRetryBuild
 }) {
   const [activeTab, setActiveTab] = useState("preview");
   const [activeFilePath, setActiveFilePath] = useState("src/App.jsx");
@@ -398,6 +400,10 @@ function GenerationWorkspace({
       setActiveTab("code");
     }
   }, [generatedProject]);
+
+  useEffect(() => {
+    if (buildStatus === "success") setActiveTab("preview");
+  }, [buildStatus]);
 
   const activeFile = generatedProject && generatedProject.files
     ? (generatedProject.files.find((file) => file.path === activeFilePath) || generatedProject.files[0])
@@ -428,23 +434,29 @@ function GenerationWorkspace({
     { number: "01", title: "Understand your brief", description: "Extract pages, audience, and requirements.", state: planningStatus === "success" ? "complete" : planningStatus === "loading" ? "active" : planningStatus === "error" ? "error" : "pending", label: planningStatus === "success" ? "READY" : planningStatus === "loading" ? "WORKING" : planningStatus === "error" ? "RETRY" : "PENDING", icon: Eye },
     { number: "02", title: "Plan the website", description: "Create a page map and visual direction.", state: planningStatus === "success" ? "complete" : planningStatus === "loading" ? "active" : "pending", label: planningStatus === "success" ? "READY" : planningStatus === "loading" ? "WORKING" : "PENDING", icon: ListTree },
     { number: "03", title: "Generate React code", description: "Build the responsive website project.", state: generationStatus === "success" ? "complete" : generationStatus === "loading" ? "active" : generationStatus === "error" ? "error" : "pending", label: generationStatus === "success" ? "READY" : generationStatus === "loading" ? "WORKING" : generationStatus === "error" ? "RETRY" : "PENDING", icon: Code2 },
-    { number: "04", title: "Validate and publish", description: "Build, push to GitHub, and deploy.", state: "pending", label: "PENDING", icon: Rocket }
+    { number: "04", title: "Build and preview", description: "Validate the production site in an isolated container.", state: buildStatus === "success" ? "complete" : buildStatus === "loading" ? "active" : buildStatus === "error" ? "error" : "pending", label: buildStatus === "success" ? "READY" : buildStatus === "loading" ? "BUILDING" : buildStatus === "error" ? "RETRY" : "PENDING", icon: Rocket }
   ];
 
-  const statusTitle = generationStatus === "success"
-    ? "React project generated."
-    : generationStatus === "loading"
-      ? "Generating your website."
-      : generationStatus === "error"
-        ? "Code generation needs attention."
-        : planningStatus === "success"
-          ? "Website plan created."
-          : planningStatus === "loading"
-            ? "Planning your website."
-            : planningStatus === "error"
-              ? "Planning needs attention."
-              : "Ready when you are.";
-  const activeStatus = generationStatus !== "idle" ? generationStatus : planningStatus;
+  const statusTitle = buildStatus === "success"
+    ? "Website preview is live."
+    : buildStatus === "loading"
+      ? "Building your website."
+      : buildStatus === "error"
+        ? "Build validation needs attention."
+        : generationStatus === "success"
+          ? "React project generated."
+          : generationStatus === "loading"
+            ? "Generating your website."
+            : generationStatus === "error"
+              ? "Code generation needs attention."
+              : planningStatus === "success"
+                ? "Website plan created."
+                : planningStatus === "loading"
+                  ? "Planning your website."
+                  : planningStatus === "error"
+                    ? "Planning needs attention."
+                    : "Ready when you are.";
+  const activeStatus = buildStatus !== "idle" ? buildStatus : generationStatus !== "idle" ? generationStatus : planningStatus;
 
   return (
     <section className="generation-workspace">
@@ -456,13 +468,13 @@ function GenerationWorkspace({
             <div><h2>Your build workspace</h2><p>Review your website plan and follow the steps toward a live website.</p></div>
           </div>
         </div>
-        <span className="workspace-mode-badge"><span /> {generationStatus === "success" ? "SOURCE GENERATED" : generationStatus === "loading" ? "GENERATING CODE" : generationStatus === "error" ? "ACTION REQUIRED" : planningStatus === "success" ? "AI PLAN READY" : planningStatus === "loading" ? "AI PLANNING" : planningStatus === "error" ? "ACTION REQUIRED" : "BUILD STUDIO"}</span>
+        <span className="workspace-mode-badge"><span /> {buildStatus === "success" ? "PREVIEW LIVE" : buildStatus === "loading" ? "BUILDING WEBSITE" : buildStatus === "error" ? "BUILD NEEDS ATTENTION" : generationStatus === "success" ? "SOURCE GENERATED" : generationStatus === "loading" ? "GENERATING CODE" : generationStatus === "error" ? "ACTION REQUIRED" : planningStatus === "success" ? "AI PLAN READY" : planningStatus === "loading" ? "AI PLANNING" : planningStatus === "error" ? "ACTION REQUIRED" : "BUILD STUDIO"}</span>
       </div>
 
       <div className="workspace-summary-bar">
         <div className="summary-project-mark"><WandSparkles size={18} /></div>
         <div className="summary-project-copy"><span>{plan?.site_type || "NEW PROJECT"}</span><strong>{generatedProject?.project_name || plan?.project_name || prompt.trim().replace(/\s+/g, " ").slice(0, 58)}{!plan && prompt.trim().length > 58 ? "…" : ""}</strong></div>
-        <div className={`summary-status ${activeStatus}`}><span className="summary-status-dot" /> {generationStatus === "success" ? "Source ready" : generationStatus === "loading" ? "Generating code" : generationStatus === "error" ? "Generation failed" : planningStatus === "success" ? "Plan ready" : planningStatus === "loading" ? "Planning in progress" : planningStatus === "error" ? "Plan not created" : "Waiting for planner"}</div>
+        <div className={`summary-status ${activeStatus}`}><span className="summary-status-dot" /> {buildStatus === "success" ? "Preview live" : buildStatus === "loading" ? "Building website" : buildStatus === "error" ? "Build failed" : generationStatus === "success" ? "Source ready" : generationStatus === "loading" ? "Generating code" : generationStatus === "error" ? "Generation failed" : planningStatus === "success" ? "Plan ready" : planningStatus === "loading" ? "Planning in progress" : planningStatus === "error" ? "Plan not created" : "Waiting for planner"}</div>
         <button className="summary-edit-button" onClick={onEditBrief}>Edit brief <ArrowUpRight size={13} /></button>
       </div>
 
@@ -483,6 +495,17 @@ function GenerationWorkspace({
             <div className="preview-stage" role="tabpanel">
               <div className="preview-browser">
                 <div className="preview-browser-top"><span className="preview-browser-dots"><i /><i /><i /></span><span className="preview-browser-url"><LockKeyhole size={10} /> your-project.preview</span><span className="preview-browser-menu">•••</span></div>
+                {buildStatus === "success" && generatedProject ? (
+                  <div className="generated-preview-wrap">
+                    <iframe
+                      className="generated-preview-frame"
+                      title={generatedProject.project_name + " live preview"}
+                      src={API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/preview/"}
+                      sandbox="allow-scripts allow-forms allow-popups"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                ) : (
                 <div className={`preview-empty-state ${planningStatus === "success" ? "plan-ready" : ""} `}>
                   <div className="preview-empty-orbit orbit-left" /><div className="preview-empty-orbit orbit-right" />
                   {planningStatus === "loading" ? (
@@ -507,8 +530,18 @@ function GenerationWorkspace({
                       <h3>{plan.project_name}<br /><span>is mapped out.</span></h3>
                       <p>{plan.summary}</p>
                       <div className="preview-empty-pills"><span><ListTree size={12} /> {plan.pages.length} planned pages</span><span><Sparkles size={12} /> {plan.key_features.length} key features</span></div>
-                      {generationStatus === "success" && generatedProject ? (
-                        <small className="preview-next-step">React source generated: {generatedProject.files.length} files. Build validation is next.</small>
+                      {buildStatus === "loading" ? (
+                        <small className="preview-next-step">Installing approved packages and building in an isolated container…</small>
+                      ) : buildStatus === "error" ? (
+                        <>
+                          <p className="build-error-output">{buildError}</p>
+                          <button className="workspace-retry-button" onClick={onRetryBuild}>Retry build <ArrowRight size={14} /></button>
+                        </>
+                      ) : generationStatus === "success" && generatedProject ? (
+                        <>
+                          <small className="preview-next-step">React source generated: {generatedProject.files.length} files. Run a production build to open the live preview.</small>
+                          <button className="workspace-code-cta" onClick={onBuildProject}><Rocket size={15} /> Build and preview <ArrowRight size={14} /></button>
+                        </>
                       ) : generationStatus === "loading" ? (
                         <small className="preview-next-step">GENESIS is writing your React project files…</small>
                       ) : generationStatus === "error" ? (
@@ -527,8 +560,9 @@ function GenerationWorkspace({
                     </>
                   )}
                 </div>
+                )}
               </div>
-              <div className="preview-caption"><span><span className={`caption-dot ${planningStatus === "success" ? "ready" : ""} `} /> {planningStatus === "success" ? "PLAN GENERATED · PREVIEW PENDING" : planningStatus === "loading" ? "AI PLANNING IN PROGRESS" : planningStatus === "error" ? "PLANNING FAILED" : "PREVIEW NOT GENERATED"}</span><span>{planningStatus === "success" ? "Code generation is next" : planningStatus === "loading" ? "Waiting for Groq response" : planningStatus === "error" ? "Retry after checking setup" : "Waiting for planning"}</span></div>
+              <div className="preview-caption"><span><span className={`caption-dot ${buildStatus === "success" || planningStatus === "success" ? "ready" : ""} `} /> {buildStatus === "success" ? "PRODUCTION BUILD PASSED · PREVIEW LIVE" : buildStatus === "loading" ? "BUILDING GENERATED WEBSITE" : buildStatus === "error" ? "BUILD VALIDATION FAILED" : planningStatus === "success" ? "PLAN GENERATED · PREVIEW PENDING" : planningStatus === "loading" ? "AI PLANNING IN PROGRESS" : planningStatus === "error" ? "PLANNING FAILED" : "PREVIEW NOT GENERATED"}</span><span>{buildStatus === "success" ? "Sandboxed preview" : buildStatus === "loading" ? "Please keep this workspace open" : buildStatus === "error" ? "Review the build message and retry" : planningStatus === "success" ? "Build validation is next" : planningStatus === "loading" ? "Waiting for Groq response" : planningStatus === "error" ? "Retry after checking setup" : "Waiting for planning"}</span></div>
             </div>
           )}
 
@@ -609,7 +643,7 @@ function GenerationWorkspace({
         <aside className="workspace-aside">
           <section className="build-status-card">
             <div className="status-card-head"><div><span className="panel-kicker">BUILD STATUS</span><h3>{statusTitle}</h3></div><span className="status-pending-icon"><Clock3 size={16} /></span></div>
-            <div className={`engine-status ${activeStatus}`}><span className="engine-indicator" /><div><strong>{generationStatus === "success" ? "React code generator connected" : generationStatus === "loading" ? "Groq is writing your website" : generationStatus === "error" ? "Code generation failed" : planningStatus === "success" ? "Groq planner connected" : planningStatus === "loading" ? "Groq is planning your website" : planningStatus === "error" ? "Planning request failed" : "Waiting for planning request"}</strong><small>{generationStatus === "success" ? `${generatedProject?.files.length || 0} files saved in project ${generatedProject?.project_id || ""}.` : generationStatus === "loading" ? "Generating a React + Vite source project." : generationStatus === "error" ? generationError : planningStatus === "success" ? `Plan received from ${plan?.model || "Groq"}.` : planningStatus === "loading" ? "Your brief is being processed." : planningStatus === "error" ? planningError : "The planner starts when you submit a brief."}</small></div></div>
+            <div className={`engine-status ${activeStatus}`}><span className="engine-indicator" /><div><strong>{buildStatus === "success" ? "Production build passed" : buildStatus === "loading" ? "Building inside Docker" : buildStatus === "error" ? "Build validation failed" : generationStatus === "success" ? "React code generator connected" : generationStatus === "loading" ? "Groq is writing your website" : generationStatus === "error" ? "Code generation failed" : planningStatus === "success" ? "Groq planner connected" : planningStatus === "loading" ? "Groq is planning your website" : planningStatus === "error" ? "Planning request failed" : "Waiting for planning request"}</strong><small>{buildStatus === "success" ? "The production files are ready in the isolated preview." : buildStatus === "loading" ? "Installing approved packages and running Vite build." : buildStatus === "error" ? buildError : generationStatus === "success" ? `${generatedProject?.files.length || 0} files saved in project ${generatedProject?.project_id || ""}.` : generationStatus === "loading" ? "Generating a React + Vite source project." : generationStatus === "error" ? generationError : planningStatus === "success" ? `Plan received from ${plan?.model || "Groq"}.` : planningStatus === "loading" ? "Your brief is being processed." : planningStatus === "error" ? planningError : "The planner starts when you submit a brief."}</small></div></div>
             <div className="build-stage-list">
               {steps.map((step) => {
                 const Icon = step.icon;
@@ -619,7 +653,9 @@ function GenerationWorkspace({
             {planningStatus === "error" && <button className="workspace-retry-button full" onClick={onRetryPlanning}>Retry planning <ArrowRight size={14} /></button>}
             {planningStatus === "success" && generationStatus === "idle" && <button className="workspace-retry-button full" onClick={onGenerateCode}><WandSparkles size={14} /> Generate React website <ArrowRight size={14} /></button>}
             {generationStatus === "error" && <button className="workspace-retry-button full" onClick={onRetryGeneration}>Retry code generation <ArrowRight size={14} /></button>}
-            <div className="status-card-foot"><ShieldCheck size={14} /><span>{generationStatus === "success" ? "Source files are saved. Build validation and preview are the next milestone." : generationStatus === "loading" ? "Keep this workspace open while code is being generated." : generationStatus === "error" ? "No completed project was saved from this attempt." : planningStatus === "success" ? "Planning is complete. Generate the React source files next." : planningStatus === "loading" ? "Keep this page open while the planner works." : planningStatus === "error" ? "No website files have been generated or published." : "Nothing has been generated or published yet."}</span></div>
+            {generationStatus === "success" && buildStatus === "idle" && <button className="workspace-retry-button full" onClick={onBuildProject}><Rocket size={14} /> Build and preview <ArrowRight size={14} /></button>}
+            {buildStatus === "error" && <button className="workspace-retry-button full" onClick={onRetryBuild}>Retry build <ArrowRight size={14} /></button>}
+            <div className="status-card-foot"><ShieldCheck size={14} /><span>{buildStatus === "success" ? "The site passed its production build and is shown in a sandboxed preview." : buildStatus === "loading" ? "The generated project is being built inside a restricted Docker container." : buildStatus === "error" ? "The build did not complete. Review the error and retry after fixing the environment or source." : generationStatus === "success" ? "Source files are saved. Run a production build to open the website preview." : generationStatus === "loading" ? "Keep this workspace open while code is being generated." : generationStatus === "error" ? "No completed project was saved from this attempt." : planningStatus === "success" ? "Planning is complete. Generate the React source files next." : planningStatus === "loading" ? "Keep this page open while the planner works." : planningStatus === "error" ? "No website files have been generated or published." : "Nothing has been generated or published yet."}</span></div>
           </section>
 
           <section className="brief-review-card">
@@ -628,7 +664,7 @@ function GenerationWorkspace({
             <button className="edit-brief-link" onClick={onEditBrief}>Edit your description <ArrowRight size={14} /></button>
           </section>
 
-          <div className="workspace-next-note"><Sparkles size={15} /><span><strong>{generationStatus === "success" ? "Your source is ready." : generationStatus === "error" ? "Check the generator." : planningStatus === "success" ? "The plan is ready." : planningStatus === "error" ? "Check your setup." : "What happens next?"}</strong>{generationStatus === "success" ? "The next step is to build the generated project, repair any build errors, and show it in the preview." : generationStatus === "error" ? "The generator may need a shorter brief or another retry. Check the backend response and logs." : planningStatus === "success" ? "Generate the React files from this blueprint, then validate the project." : planningStatus === "error" ? "Make sure the backend is running and GROQ_API_KEY is set in backend/.env, then retry." : "The AI planner creates your website blueprint. Code generation, validation, and GitHub publishing follow."}</span></div>
+          <div className="workspace-next-note"><Sparkles size={15} /><span><strong>{buildStatus === "success" ? "Your website is running." : buildStatus === "loading" ? "Building in isolation." : buildStatus === "error" ? "The build needs attention." : generationStatus === "success" ? "Your source is ready." : generationStatus === "error" ? "Check the generator." : planningStatus === "success" ? "The plan is ready." : planningStatus === "error" ? "Check your setup." : "What happens next?"}</strong>{buildStatus === "success" ? "Review the responsive website in Preview. GitHub publishing is the next milestone." : buildStatus === "loading" ? "The packages are installed in a restricted container and the build runs without network access." : buildStatus === "error" ? "Check the build message. Docker Desktop must be running for safe validation." : generationStatus === "success" ? "Build the generated project to validate it and open the live preview." : generationStatus === "error" ? "The generator may need a shorter brief or another retry. Check the backend response and logs." : planningStatus === "success" ? "Generate the React files from this blueprint, then validate the project." : planningStatus === "error" ? "Make sure the backend is running and GROQ_API_KEY is set in backend/.env, then retry." : "The AI planner creates your website blueprint. Code generation, validation, and GitHub publishing follow."}</span></div>
         </aside>
       </div>
     </section>
@@ -673,6 +709,8 @@ export default function App() {
   const [generatedProject, setGeneratedProject] = useState(null);
   const [generationStatus, setGenerationStatus] = useState("idle");
   const [generationError, setGenerationError] = useState("");
+  const [buildStatus, setBuildStatus] = useState("idle");
+  const [buildError, setBuildError] = useState("");
 
   function resetBuildState() {
     setPlan(null);
@@ -681,6 +719,8 @@ export default function App() {
     setGeneratedProject(null);
     setGenerationStatus("idle");
     setGenerationError("");
+    setBuildStatus("idle");
+    setBuildError("");
   }
 
   function navigate(view) {
@@ -710,6 +750,8 @@ export default function App() {
     setGeneratedProject(null);
     setGenerationStatus("idle");
     setGenerationError("");
+    setBuildStatus("idle");
+    setBuildError("");
 
     try {
       const response = await fetch(API_BASE + "/api/plan", {
@@ -742,6 +784,8 @@ export default function App() {
     setGenerationStatus("loading");
     setGenerationError("");
     setGeneratedProject(null);
+    setBuildStatus("idle");
+    setBuildError("");
 
     try {
       const response = await fetch(API_BASE + "/api/generate", {
@@ -761,6 +805,36 @@ export default function App() {
     } catch (error) {
       setGenerationError(error instanceof Error ? error.message : "Could not reach the GENESIS code generator.");
       setGenerationStatus("error");
+    }
+  }
+
+  async function requestProjectBuild() {
+    if (!generatedProject?.project_id) {
+      setBuildError("Generate the React source files before starting a build.");
+      setBuildStatus("error");
+      return;
+    }
+
+    setBuildStatus("loading");
+    setBuildError("");
+
+    try {
+      const response = await fetch(
+        API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/build",
+        { method: "POST" }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail || ("Build validation failed (HTTP " + response.status + ")."));
+      }
+      if (data.status !== "built" || !data.preview_path) {
+        throw new Error("The build service returned an incomplete preview response.");
+      }
+      setBuildStatus("success");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not build the generated website.";
+      setBuildError(message.slice(-1800));
+      setBuildStatus("error");
     }
   }
 
@@ -800,6 +874,10 @@ export default function App() {
                 generatedProject={generatedProject}
                 generationStatus={generationStatus}
                 generationError={generationError}
+                buildStatus={buildStatus}
+                buildError={buildError}
+                onBuildProject={requestProjectBuild}
+                onRetryBuild={requestProjectBuild}
                 onEditBrief={editBrief}
                 onRetryPlanning={requestWebsitePlan}
                 onGenerateCode={requestWebsiteCode}
