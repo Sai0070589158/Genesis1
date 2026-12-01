@@ -101,8 +101,8 @@ IMAGE_ASSET_CATEGORIES = {
     "photo-1582719478250-c89cae4dc85b": "hospitality",
     "photo-1578683010236-d716f9a3f461": "hospitality",
     "photo-1590490360182-c33d57733427": "hospitality",
-    "photo-1414235077428-338989a2e8c0": "food",
-    "photo-1540189549336-e6e99c3679fe": "food",
+    "photo-1414235077428-338989a2e8c0": "food-general",
+    "photo-1540189549336-e6e99c3679fe": "food-general",
     "photo-1517248135467-4c7edcad34c4": "restaurant-interior",
     "photo-1500530855697-b586d89ba3ee": "travel",
     "photo-1464822759023-fed622ff2c3b": "travel",
@@ -111,9 +111,9 @@ IMAGE_ASSET_CATEGORIES = {
     "photo-1518770660439-4636190af475": "technology",
     "photo-1483985988355-763728e1935b": "fashion",
     "photo-1490481651871-ab68de25d43d": "fashion",
-    "28075291": "food",
-    "3928854": "food",
-    "36326292": "food",
+    "28075291": "food-samosa",
+    "3928854": "food-paneer-tikka",
+    "36326292": "food-chai",
 }
 
 UNSPLASH_IMAGE_RE = re.compile(r"https?://images\.unsplash\.com/(photo-[A-Za-z0-9-]+)")
@@ -230,10 +230,8 @@ IMAGE QUALITY AND RELEVANCE RULES (STRICT):
   https://images.pexels.com/photos/3928854/pexels-photo-3928854.png
   Masala chai:
   https://images.pexels.com/photos/36326292/pexels-photo-36326292/free-photo-of-steaming-glass-of-indian-masala-chai-on-table.jpeg
-- General food assets (use only when the visible food genuinely matches the
-  card/section; do not pretend these show a different named dish):
-  https://images.unsplash.com/photo-1414235077428-338989a2e8c0
-  https://images.unsplash.com/photo-1540189549336-e6e99c3679fe
+- Do not use generic restaurant/food stock images for individual menu dishes.
+  Only the three dish-specific assets above are approved for food websites.
 - The following photo is a restaurant interior, NOT a dish photograph. It is
   not approved for food projects; do not use it:
   https://images.unsplash.com/photo-1517248135467-4c7edcad34c4
@@ -290,33 +288,40 @@ INTERACTION AND HONESTY:
 
 
 def _validate_image_context(files: list[GeneratedFile], plan: WebsitePlan) -> None:
-    """Reject images from unrelated visual categories, especially on food sites."""
-    food_site = bool(FOOD_SITE_RE.search(plan.site_type))
-    if not food_site:
+    """Reject images that do not belong to the food-site dish image library."""
+    if not FOOD_SITE_RE.search(plan.site_type):
         return
 
-    for generated_file in files:
-        for match in UNSPLASH_IMAGE_RE.finditer(generated_file.content):
-            asset_id = match.group(1)
-            category = IMAGE_ASSET_CATEGORIES.get(asset_id)
-            if category is None:
-                raise PlannerResponseError(
-                    f"Generated image is not in the approved image library: {asset_id}"
-                )
-            if category != "food":
-                raise PlannerResponseError(
-                    "Food websites may only use food photographs. "
-                    f"The generated project used a {category} image ({asset_id}). "
-                    "Regenerate using a matching food image or a CSS illustration."
-                )
+    dish_assets = {
+        "28075291": "samosa",
+        "3928854": "paneer",
+        "36326292": "chai",
+    }
 
-        for match in PEXELS_IMAGE_RE.finditer(generated_file.content):
-            asset_id = match.group(1)
-            category = IMAGE_ASSET_CATEGORIES.get(asset_id)
-            if category != "food":
-                raise PlannerResponseError(
-                    f"Generated Pexels image is not approved for a food website: {asset_id}"
-                )
+    for generated_file in files:
+        for pattern in (UNSPLASH_IMAGE_RE, PEXELS_IMAGE_RE):
+            for match in pattern.finditer(generated_file.content):
+                asset_id = match.group(1)
+                category = IMAGE_ASSET_CATEGORIES.get(asset_id)
+
+                if asset_id not in dish_assets:
+                    category_name = category or "unapproved"
+                    raise PlannerResponseError(
+                        "Food websites may only use the approved dish-specific "
+                        f"images. The generated project included a {category_name} "
+                        f"image ({asset_id}). Use a matching dish image or CSS artwork."
+                    )
+
+                required_term = dish_assets[asset_id]
+                nearby_content = generated_file.content[
+                    max(0, match.start() - 500):min(len(generated_file.content), match.end() + 500)
+                ].lower()
+                if required_term not in nearby_content:
+                    raise PlannerResponseError(
+                        f"The {required_term} photograph is not associated with a "
+                        "matching dish name in the generated content. Do not reuse "
+                        "a food image for a different menu item."
+                    )
 
 
 def _validate_generated_files(
