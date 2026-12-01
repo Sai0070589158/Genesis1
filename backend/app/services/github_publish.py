@@ -279,64 +279,121 @@ def publish_project(
         if not owner:
             raise GitHubPublishError("GitHub did not return the authenticated account name.")
 
-        repository = _api_request(
+        repo_full_name = f"{owner}/{repo_name}"
+        expected_description = f"{project_name} - generated with GENESIS"
+        existing_repository = _api_request(
             client,
-            "POST",
-            "/user/repos",
-            expected=(201,),
-            payload={
-                "name": repo_name,
-                "description": f"{project_name} - generated with GENESIS",
-                "private": is_private,
-                "auto_init": False,
-                "has_issues": False,
-                "has_projects": False,
-                "has_wiki": False,
-            },
+            "GET",
+            f"/repos/{repo_full_name}",
+            expected=(200, 404),
         )
-        repo_full_name = repository.get("full_name") or f"{owner}/{repo_name}"
+        if existing_repository.get("full_name"):
+            # A previous publish attempt may have created the repository and
+            # then stopped before pushing source. Reuse only Genesis-marked repos.
+            if existing_repository.get("description") != expected_description:
+                raise GitHubPublishError(
+                    f"The repository {repo_full_name} already exists and is not "
+                    "marked as a GENESIS project. Rename the project and try again."
+                )
+            repository = existing_repository
+        else:
+            repository = _api_request(
+                client,
+                "POST",
+                "/user/repos",
+                expected=(201,),
+                payload={
+                    "name": repo_name,
+                    "description": expected_description,
+                    "private": is_private,
+                    "auto_init": False,
+                    "has_issues": False,
+                    "has_projects": False,
+                    "has_wiki": False,
+                },
+            )
+            repo_full_name = repository.get("full_name") or repo_full_name
 
-        initial_tree = _api_request(
+        # Resume from the current main branch when a previous publish attempt
+        # already pushed part of the project. An empty repo returns 404 here.
+        main_ref = _api_request(
+            client,
+            "GET",
+            f"/repos/{repo_full_name}/git/ref/heads/main",
+            expected=(200, 404),
+        )
+        parent_commit_sha = None
+        base_tree_sha = None
+        if isinstance(main_ref.get("object"), dict):
+            parent_commit_sha = main_ref["object"].get("sha")
+            if parent_commit_sha:
+                current_commit = _api_request(
+                    client,
+                    "GET",
+                    f"/repos/{repo_full_name}/git/commits/{parent_commit_sha}",
+                )
+                base_tree_sha = current_commit.get("tree", {}).get("sha")
+
+        source_tree_payload = {"tree": source_entries}
+        if base_tree_sha:
+            source_tree_payload["base_tree"] = base_tree_sha
+        source_tree = _api_request(
             client,
             "POST",
             f"/repos/{repo_full_name}/git/trees",
             expected=(201,),
-            payload={"tree": source_entries},
+            payload=source_tree_payload,
         )
-        initial_commit = _api_request(
+        source_commit = _api_request(
             client,
             "POST",
             f"/repos/{repo_full_name}/git/commits",
             expected=(201,),
             payload={
-                "message": "Add generated website source",
-                "tree": initial_tree["sha"],
-                "parents": [],
-            },
-        )
-        _api_request(
-            client,
-            "POST",
-            f"/repos/{repo_full_name}/git/refs",
-            expected=(201,),
-            payload={
-                "ref": "refs/heads/main",
-                "sha": initial_commit["sha"],
+                "message": "Add or update generated website source",
+                "tree": source_tree["sha"],
+                "parents": [parent_commit_sha] if parent_commit_sha else [],
             },
         )
 
-        # Configure Pages before adding the workflow so the push that introduces
-        # the workflow can trigger a valid Actions deployment.
+        if parent_commit_sha:
+            _api_request(
+                client,
+                "PATCH",
+                f"/repos/{repo_full_name}/git/refs/heads/main",
+                expected=(200,),
+                payload={"sha": source_commit["sha"], "force": False},
+            )
+        else:
+            _api_request(
+                client,
+                "POST",
+                f"/repos/{repo_full_name}/git/refs",
+                expected=(201,),
+                payload={
+                    "ref": "refs/heads/main",
+                    "sha": source_commit["sha"],
+                },
+            )
+
+        # Pages may already exist if a previous attempt got past configuration.
         pages = _api_request(
             client,
-            "POST",
+            "GET",
             f"/repos/{repo_full_name}/pages",
-            expected=(201,),
-            payload={
-                "build_type": "workflow",
-                "source": {"branch": "main", "path": "/"},
-            },
+            expected=(200, 404),
         )
+        if not pages.get("html_url"):
+            pages = _api_request(
+                client,
+                "POST",
+                f"/repos/{repo_full_name}/pages",
+                expected=(201,),
+                payload={
+                    "build_type": "workflow",
+                    "source": {"branch": "main", "path": "/"},
+                },
+            )
 
         workflow_tree = _api_request(
             client,
@@ -344,7 +401,7 @@ def publish_project(
             f"/repos/{repo_full_name}/git/trees",
             expected=(201,),
             payload={
-                "base_tree": initial_tree["sha"],
+                "base_tree": source_tree["sha"],
                 "tree": [
                     {
                         "path": ".github/workflows/deploy.yml",
@@ -361,9 +418,9 @@ def publish_project(
             f"/repos/{repo_full_name}/git/commits",
             expected=(201,),
             payload={
-                "message": "Add GitHub Pages deployment workflow",
+                "message": "Add or update GitHub Pages deployment workflow",
                 "tree": workflow_tree["sha"],
-                "parents": [initial_commit["sha"]],
+                "parents": [source_commit["sha"]],
             },
         )
         _api_request(
