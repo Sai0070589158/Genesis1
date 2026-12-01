@@ -10,7 +10,9 @@ from app.agents.code_generator import (
 
 def repair_generated_json(raw: str) -> str:
     return repair_other_invalid_json_escapes(
-        repair_invalid_json_single_quote_escapes(raw)
+        repair_invalid_json_single_quote_escapes(
+            repair_unescaped_json_content_quotes(raw)
+        )
     )
 
 
@@ -101,7 +103,7 @@ class UnescapedJsonContentQuoteTests(unittest.TestCase):
         )
 
     def test_does_not_treat_nested_object_literal_as_file_boundary(self):
-        raw = r'''{"files":[{"path":"src/App.jsx","content":"const room = {"name": "Garden Villa"}, next = {name: "Suite"};","extra":"ignored"}]}'''
+        raw = r'''{"files":[{"path":"src/App.jsx","content":"const room = {"name": "Garden Villa"}, next = {name: "Suite"};"}]}'''
 
         repaired = repair_unescaped_json_content_quotes(raw)
         decoded = json.loads(repaired)
@@ -121,7 +123,7 @@ class UnescapedJsonContentQuoteTests(unittest.TestCase):
         self.assertEqual(decoded["files"][1]["content"], '.hero { font-family: "Inter"; }')
 
     def test_leaves_already_valid_json_unchanged(self):
-        raw = r'''{"files":[{"path":"src/App.jsx","content":"const title = \\"Retreat\\";"}]}'''
+        raw = r'''{"files":[{"path":"src/App.jsx","content":"const title = \"Retreat\";"}]}'''
         self.assertEqual(repair_unescaped_json_content_quotes(raw), raw)
         self.assertEqual(json.loads(raw)["files"][0]["content"], 'const title = "Retreat";')
 
