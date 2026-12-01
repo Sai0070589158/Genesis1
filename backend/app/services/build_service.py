@@ -1,3 +1,4 @@
+import hashlib
 import json
 import shutil
 import subprocess
@@ -120,6 +121,28 @@ def _run_docker(project_dir: Path, network: str, command: str, timeout: int) -> 
     return _tail(output, 4000)
 
 
+def _dependency_installation_is_current(project_dir: Path) -> bool:
+    """Reuse installed packages when they match this project's package.json."""
+    package_path = project_dir / "package.json"
+    lock_path = project_dir / "package-lock.json"
+    installed_lock_path = project_dir / "node_modules" / ".package-lock.json"
+    marker_path = project_dir / ".genesis-dependencies.sha256"
+
+    try:
+        expected_hash = hashlib.sha256(package_path.read_bytes()).hexdigest()
+        installed_hash = marker_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return False
+
+    return (
+        installed_hash == expected_hash
+        and lock_path.is_file()
+        and installed_lock_path.is_file()
+        and not lock_path.is_symlink()
+        and not installed_lock_path.is_symlink()
+    )
+
+
 def _validate_build_output(project_dir: Path) -> None:
     dist_dir = (project_dir / "dist").resolve()
     try:
@@ -176,12 +199,26 @@ def build_generated_project(project_id: str) -> dict[str, str]:
             "Docker Desktop is not running. Start Docker Desktop and retry."
         )
 
-    install_output = _run_docker(
-        project_dir,
-        "bridge",
-        "rm -rf node_modules package-lock.json .npm-cache && npm install --ignore-scripts --no-audit --no-fund --cache /workspace/.npm-cache && npm cache clean --force --cache /workspace/.npm-cache && rm -rf /workspace/.npm-cache",
-        300,
-    )
+    if _dependency_installation_is_current(project_dir):
+        install_output = "Reusing previously installed project dependencies."
+    else:
+        # Keep the npm cache and generated lockfile so retries do not have to
+        # download the same packages again. node_modules is rebuilt only when
+        # the package.json fingerprint changes or the prior install is incomplete.
+        install_output = _run_docker(
+            project_dir,
+            "bridge",
+            "rm -rf node_modules package-lock.json && npm install --ignore-scripts --no-audit --no-fund --cache /workspace/.npm-cache",
+            300,
+        )
+        package_hash = hashlib.sha256(
+            (project_dir / "package.json").read_bytes()
+        ).hexdigest()
+        (project_dir / ".genesis-dependencies.sha256").write_text(
+            package_hash,
+            encoding="utf-8",
+        )
+
     build_output = _run_docker(
         project_dir,
         "none",
