@@ -67,7 +67,9 @@ class GitHubPublishTests(unittest.TestCase):
                     payload = json.loads(request.content.decode("utf-8"))
                     names = [item["path"] for item in payload["tree"]]
                     if ".github/workflows/deploy.yml" in names:
-                        self.assertIn("actions/deploy-pages@v4", payload["tree"][0]["content"])
+                        self.assertIn("actions/configure-pages@v6", payload["tree"][0]["content"])
+                        self.assertIn("actions/upload-pages-artifact@v5", payload["tree"][0]["content"])
+                        self.assertIn("actions/deploy-pages@v5", payload["tree"][0]["content"])
                         return httpx.Response(201, json={"sha": "tree-workflow"})
                     self.assertIn("src/App.jsx", names)
                     return httpx.Response(201, json={"sha": "tree-source"})
