@@ -94,6 +94,10 @@ Implemented:
 - Production build runs in a second container with networking disabled, resource limits, a read-only container filesystem, and only the generated project mounted.
 - Built static files are served through a path-checked preview endpoint and shown in a sandboxed iframe.
 - Frontend build status, error, retry, and live-preview states.
+- Improved AI website design guidance for polished, page-specific layouts.
+- Horizontal desktop navigation and accessible mobile navigation requirements.
+- Curated, context-matched Unsplash photo library with graceful image fallbacks.
+- Explicit rejection of blank grey image placeholders and generic wireframe sections.
 
 ### Build validation setup
 
