@@ -384,9 +384,9 @@ function ProjectsView({ onNavigate }) {
 function GenerationWorkspace({
   prompt, plan, planningStatus, planningError,
   generatedProject, generationStatus, generationError,
-  buildStatus, buildError,
+  buildStatus, buildError, publishStatus, publishError, publishedProject,
   onEditBrief, onRetryPlanning, onGenerateCode, onRetryGeneration,
-  onBuildProject, onRetryBuild
+  onBuildProject, onRetryBuild, onPublishProject
 }) {
   const [activeTab, setActiveTab] = useState("preview");
   const [activeFilePath, setActiveFilePath] = useState("src/App.jsx");
@@ -434,11 +434,18 @@ function GenerationWorkspace({
     { number: "01", title: "Understand your brief", description: "Extract pages, audience, and requirements.", state: planningStatus === "success" ? "complete" : planningStatus === "loading" ? "active" : planningStatus === "error" ? "error" : "pending", label: planningStatus === "success" ? "READY" : planningStatus === "loading" ? "WORKING" : planningStatus === "error" ? "RETRY" : "PENDING", icon: Eye },
     { number: "02", title: "Plan the website", description: "Create a page map and visual direction.", state: planningStatus === "success" ? "complete" : planningStatus === "loading" ? "active" : "pending", label: planningStatus === "success" ? "READY" : planningStatus === "loading" ? "WORKING" : "PENDING", icon: ListTree },
     { number: "03", title: "Generate React code", description: "Build the responsive website project.", state: generationStatus === "success" ? "complete" : generationStatus === "loading" ? "active" : generationStatus === "error" ? "error" : "pending", label: generationStatus === "success" ? "READY" : generationStatus === "loading" ? "WORKING" : generationStatus === "error" ? "RETRY" : "PENDING", icon: Code2 },
-    { number: "04", title: "Build and preview", description: "Validate the production site in an isolated container.", state: buildStatus === "success" ? "complete" : buildStatus === "loading" ? "active" : buildStatus === "error" ? "error" : "pending", label: buildStatus === "success" ? "READY" : buildStatus === "loading" ? "BUILDING" : buildStatus === "error" ? "RETRY" : "PENDING", icon: Rocket }
+    { number: "04", title: "Build and preview", description: "Validate the production site in an isolated container.", state: buildStatus === "success" ? "complete" : buildStatus === "loading" ? "active" : buildStatus === "error" ? "error" : "pending", label: buildStatus === "success" ? "READY" : buildStatus === "loading" ? "BUILDING" : buildStatus === "error" ? "RETRY" : "PENDING", icon: Rocket },
+    { number: "05", title: "Publish to GitHub Pages", description: "Create a repository and queue the Pages workflow.", state: publishStatus === "success" ? "complete" : publishStatus === "loading" ? "active" : publishStatus === "error" ? "error" : "pending", label: publishStatus === "success" ? "QUEUED" : publishStatus === "loading" ? "PUBLISHING" : publishStatus === "error" ? "RETRY" : "PENDING", icon: Github }
   ];
 
-  const statusTitle = buildStatus === "success"
-    ? "Website preview is live."
+  const statusTitle = publishStatus === "success"
+    ? "GitHub Pages deployment is queued."
+    : publishStatus === "loading"
+      ? "Publishing your website to GitHub."
+      : publishStatus === "error"
+        ? "GitHub publishing needs attention."
+        : buildStatus === "success"
+          ? "Website preview is live."
     : buildStatus === "loading"
       ? "Building your website."
       : buildStatus === "error"
@@ -658,6 +665,34 @@ function GenerationWorkspace({
             <div className="status-card-foot"><ShieldCheck size={14} /><span>{buildStatus === "success" ? "The site passed its production build and is shown in a sandboxed preview." : buildStatus === "loading" ? "The generated project is being built inside a restricted Docker container." : buildStatus === "error" ? "The build did not complete. Review the error and retry after fixing the environment or source." : generationStatus === "success" ? "Source files are saved. Run a production build to open the website preview." : generationStatus === "loading" ? "Keep this workspace open while code is being generated." : generationStatus === "error" ? "No completed project was saved from this attempt." : planningStatus === "success" ? "Planning is complete. Generate the React source files next." : planningStatus === "loading" ? "Keep this page open while the planner works." : planningStatus === "error" ? "No website files have been generated or published." : "Nothing has been generated or published yet."}</span></div>
           </section>
 
+          {buildStatus === "success" && (
+            <section className="build-status-card github-publish-card">
+              <div className="status-card-head">
+                <div>
+                  <span className="panel-kicker">GITHUB PUBLISHING</span>
+                  <h3>{publishStatus === "success" ? "Repository created." : publishStatus === "loading" ? "Publishing your website." : publishStatus === "error" ? "Publishing failed." : "Ready to go live?"}</h3>
+                </div>
+                <span className="status-pending-icon"><Github size={16} /></span>
+              </div>
+              {publishStatus === "success" && publishedProject ? (
+                <div className="github-publish-result">
+                  <p>Your source code is in GitHub. The GitHub Actions workflow has been added and deployment is queued.</p>
+                  <a className="workspace-retry-button full" href={publishedProject.repository_url} target="_blank" rel="noreferrer"><Github size={14} /> Open repository <ArrowUpRight size={14} /></a>
+                  <a className="workspace-retry-button full" href={publishedProject.actions_url} target="_blank" rel="noreferrer"><Rocket size={14} /> View deployment workflow <ArrowUpRight size={14} /></a>
+                  <a className="github-pages-url" href={publishedProject.website_url} target="_blank" rel="noreferrer">GitHub Pages URL: {publishedProject.website_url}</a>
+                </div>
+              ) : (
+                <>
+                  <p className="status-card-foot"><ShieldCheck size={14} /><span>GENESIS pushes the generated source and creates a GitHub Actions workflow. Add GITHUB_TOKEN to backend/.env first.</span></p>
+                  {publishStatus === "error" && <p className="build-error-output">{publishError}</p>}
+                  <button className="workspace-retry-button full" onClick={onPublishProject} disabled={publishStatus === "loading"}>
+                    <Github size={14} /> {publishStatus === "loading" ? "Publishing…" : publishStatus === "error" ? "Retry GitHub publishing" : "Publish to GitHub Pages"} <ArrowRight size={14} />
+                  </button>
+                </>
+              )}
+            </section>
+          )}
+
           <section className="brief-review-card">
             <div className="brief-review-head"><span className="panel-kicker">YOUR BRIEF</span><button onClick={copyBrief} aria-label="Copy website brief">{copied ? <Check size={14} /> : <Copy size={14} />}</button></div>
             <p>{prompt}</p>
@@ -711,6 +746,9 @@ export default function App() {
   const [generationError, setGenerationError] = useState("");
   const [buildStatus, setBuildStatus] = useState("idle");
   const [buildError, setBuildError] = useState("");
+  const [publishStatus, setPublishStatus] = useState("idle");
+  const [publishError, setPublishError] = useState("");
+  const [publishedProject, setPublishedProject] = useState(null);
 
   function resetBuildState() {
     setPlan(null);
@@ -721,6 +759,9 @@ export default function App() {
     setGenerationError("");
     setBuildStatus("idle");
     setBuildError("");
+    setPublishStatus("idle");
+    setPublishError("");
+    setPublishedProject(null);
   }
 
   function navigate(view) {
@@ -838,6 +879,41 @@ export default function App() {
     }
   }
 
+  async function requestProjectPublish() {
+    if (!generatedProject?.project_id || buildStatus !== "success") {
+      setPublishError("Build and preview the generated website before publishing.");
+      setPublishStatus("error");
+      return;
+    }
+
+    setPublishStatus("loading");
+    setPublishError("");
+    setPublishedProject(null);
+
+    try {
+      const response = await fetch(
+        API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/publish",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ project_name: generatedProject.project_name || plan?.project_name || "Genesis Website" })
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail || ("GitHub publishing failed (HTTP " + response.status + ")."));
+      }
+      if (!data.repository_url || !data.website_url || !data.actions_url) {
+        throw new Error("GitHub returned an incomplete publishing response.");
+      }
+      setPublishedProject(data);
+      setPublishStatus("success");
+    } catch (error) {
+      setPublishError(error instanceof Error ? error.message : "Could not publish the generated website.");
+      setPublishStatus("error");
+    }
+  }
+
   function handleGenerate(event) {
     event.preventDefault();
     if (prompt.trim().length < 20) {
@@ -876,8 +952,12 @@ export default function App() {
                 generationError={generationError}
                 buildStatus={buildStatus}
                 buildError={buildError}
+                publishStatus={publishStatus}
+                publishError={publishError}
+                publishedProject={publishedProject}
                 onBuildProject={requestProjectBuild}
                 onRetryBuild={requestProjectBuild}
+                onPublishProject={requestProjectPublish}
                 onEditBrief={editBrief}
                 onRetryPlanning={requestWebsitePlan}
                 onGenerateCode={requestWebsiteCode}
