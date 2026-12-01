@@ -16,7 +16,12 @@ from app.agents.planner import (
     PlannerUpstreamError,
 )
 from app.config import get_settings
-from app.schemas import GeneratedFile, GeneratedFilesPayload, WebsitePlan
+from app.schemas import (
+    GeneratedFile,
+    GeneratedFilesPayload,
+    WebsitePlan,
+    normalize_generated_file_path,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -152,15 +157,6 @@ def _provider_error_details(exc: Exception) -> dict:
     error = body.get("error")
     return error if isinstance(error, dict) else {}
 
-ALLOWED_PATHS = {
-    "package.json",
-    "index.html",
-    "vite.config.js",
-    "src/main.jsx",
-    "src/App.jsx",
-    "src/styles.css",
-    "README.md",
-}
 REQUIRED_PATHS = {
     "package.json",
     "index.html",
@@ -388,8 +384,8 @@ def _validate_generated_files(
     total_characters = 0
 
     for generated_file in payload.files:
-        path = generated_file.path.strip().replace("\\", "/")
-        if path not in ALLOWED_PATHS:
+        path = normalize_generated_file_path(generated_file.path)
+        if path is None:
             raise PlannerResponseError(
                 f"Generated file path is not allowed: {generated_file.path}"
             )
