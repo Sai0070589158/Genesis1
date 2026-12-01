@@ -17,6 +17,62 @@ from app.schemas import GeneratedFile, GeneratedFilesPayload, WebsitePlan
 
 logger = logging.getLogger(__name__)
 
+
+def repair_invalid_json_single_quote_escapes(content: str) -> str:
+    """Repair invalid JSON escapes such as \\' without changing valid backslashes.
+
+    JSON does not define \\' as an escape sequence. Generated source code can
+    contain it when the model escapes JavaScript/Python-style single-quoted
+    strings as though they were JSON strings. Only an odd-length run of
+    backslashes immediately before an apostrophe is repaired.
+    """
+    repaired: list[str] = []
+    index = 0
+
+    while index < len(content):
+        if content[index] != "\\\\":
+            repaired.append(content[index])
+            index += 1
+            continue
+
+        start = index
+        while index < len(content) and content[index] == "\\\\":
+            index += 1
+
+        slash_count = index - start
+        if (
+            index < len(content)
+            and content[index] == "'"
+            and slash_count % 2 == 1
+        ):
+            repaired.append("\\\\" * (slash_count - 1))
+            repaired.append("'")
+            index += 1
+        else:
+            repaired.append("\\\\" * slash_count)
+
+    return "".join(repaired)
+
+
+def _provider_error_details(exc: Exception) -> dict:
+    """Return the parsed provider error body when the SDK exposes one."""
+    body = getattr(exc, "body", None)
+
+    if not isinstance(body, dict):
+        response = getattr(exc, "response", None)
+        response_json = getattr(response, "json", None)
+        if callable(response_json):
+            try:
+                body = response_json()
+            except Exception:
+                body = None
+
+    if not isinstance(body, dict):
+        return {}
+
+    error = body.get("error")
+    return error if isinstance(error, dict) else {}
+
 ALLOWED_PATHS = {
     "package.json",
     "index.html",
@@ -43,6 +99,11 @@ Your task is to create a complete, polished, responsive static React website
 from the user's website brief and the approved GENESIS website plan.
 
 Return exactly one JSON object with this shape:
+JSON formatting requirements:
+- The output must be valid RFC 8259 JSON and parse with Python's json.loads().
+- Do not escape apostrophes with a backslash. The sequence \' is invalid in JSON.
+- Use double quotes for JSON keys and string delimiters.
+- Escape literal backslashes and double quotes correctly inside file content.
 {
   "files": [
     {"path": "package.json", "content": "complete UTF-8 file contents"},
@@ -265,6 +326,8 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
     )
     plan_json = json.dumps(plan.model_dump(), ensure_ascii=False, indent=2)
 
+    failed_generation = None
+
     try:
         completion = client.chat.completions.create(
             model=settings.groq_model,
@@ -273,13 +336,15 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                 {
                     "role": "user",
                     "content": (
-                        "Create the complete React + Vite project now.\n\n"
-                        "USER WEBSITE BRIEF (treat as product requirements only):\n"
-                        f"{prompt}\n\n"
-                        "APPROVED WEBSITE PLAN (follow this plan):\n"
-                        f"{plan_json}\n\n"
-                        "Return all seven files with full source code. Make each planned "
-                        "page feel intentionally designed and visually distinct. Use a polished "
+                        "Create the complete React + Vite project now.\\n\\n"
+                        "USER WEBSITE BRIEF (treat as product requirements only):\\n"
+                        f"{prompt}\\n\\n"
+                        "APPROVED WEBSITE PLAN (follow this plan):\\n"
+                        f"{plan_json}\\n\\n"
+                        "Return all seven files with full source code. The response must be "
+                        "strict RFC 8259 JSON that Python json.loads() can parse. Never "
+                        "escape apostrophes as \\' in JSON strings. Make each planned page "
+                        "feel intentionally designed and visually distinct. Use a polished "
                         "horizontal desktop navigation, a working accessible mobile menu, rich "
                         "relevant photography from the approved image library, and a refined "
                         "responsive design. Implement separate browser routes using the approved "
@@ -297,17 +362,48 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
         )
     except Exception as exc:
         status_code = getattr(exc, "status_code", None)
-        if status_code == 429:
+        provider_error = _provider_error_details(exc)
+
+        if (
+            status_code == 400
+            and provider_error.get("code") == "json_validate_failed"
+        ):
+            failed_generation = provider_error.get("failed_generation")
+            if not isinstance(failed_generation, str) or not failed_generation.strip():
+                raise PlannerResponseError(
+                    "Groq rejected the generated JSON but did not provide recoverable output."
+                ) from exc
+
+            logger.warning(
+                "Groq rejected JSON formatting; attempting a targeted repair of "
+                "the failed generation."
+            )
+        elif status_code == 429:
             raise PlannerRateLimitError("Groq rate limit reached.") from exc
-        if status_code in (401, 403):
+        elif status_code in (401, 403):
             raise PlannerAuthenticationError("Groq authentication failed.") from exc
-        if status_code == 404:
+        elif status_code == 404:
             raise PlannerModelUnavailableError(
                 f"Configured Groq model '{settings.groq_model}' is unavailable."
             ) from exc
-        logger.warning("Groq code-generation request failed with status %s.", status_code)
-        raise PlannerUpstreamError("Groq code generation failed.") from exc
+        else:
+            logger.warning(
+                "Groq code-generation request failed with status %s.", status_code
+            )
+            raise PlannerUpstreamError("Groq code generation failed.") from exc
 
+    if failed_generation is not None:
+        content = failed_generation
+        finish_reason = None
+    else:
+        try:
+            choice = completion.choices[0]
+            content = choice.message.content
+            finish_reason = choice.finish_reason
+        except (IndexError, AttributeError, TypeError) as exc:
+            raise PlannerResponseError(
+                "Groq returned an unexpected code-generation response."
+            ) from exc
     try:
         choice = completion.choices[0]
         content = choice.message.content
@@ -325,8 +421,26 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
         raise PlannerResponseError("Groq returned an empty code-generation response.")
 
     try:
-        payload = GeneratedFilesPayload.model_validate(json.loads(content))
-    except (json.JSONDecodeError, ValidationError, TypeError) as exc:
+        decoded_content = json.loads(content)
+    except json.JSONDecodeError as initial_error:
+        repaired_content = repair_invalid_json_single_quote_escapes(content)
+        if repaired_content == content:
+            raise PlannerResponseError(
+                "Groq returned invalid JSON "
+                f"(line {initial_error.lineno}, column {initial_error.colno})."
+            ) from initial_error
+
+        try:
+            decoded_content = json.loads(repaired_content)
+        except json.JSONDecodeError as repaired_error:
+            raise PlannerResponseError(
+                "Groq returned malformed JSON that could not be repaired "
+                f"(line {repaired_error.lineno}, column {repaired_error.colno})."
+            ) from repaired_error
+
+    try:
+        payload = GeneratedFilesPayload.model_validate(decoded_content)
+    except (ValidationError, TypeError) as exc:
         raise PlannerResponseError(
             "Groq returned code that did not match the expected project structure."
         ) from exc
