@@ -9,10 +9,11 @@ from app.agents.code_generator import (
 
 
 def repair_generated_json(raw: str) -> str:
+    # Raw source quotes need special repair only in the generator's files array.
+    if '"files"' in raw:
+        raw = repair_unescaped_json_content_quotes(raw)
     return repair_other_invalid_json_escapes(
-        repair_invalid_json_single_quote_escapes(
-            repair_unescaped_json_content_quotes(raw)
-        )
+        repair_invalid_json_single_quote_escapes(raw)
     )
 
 
@@ -60,9 +61,6 @@ class InvalidJsonEscapeRepairTests(unittest.TestCase):
         )
 
     def test_repairs_javascript_and_css_regex_escapes(self):
-        raw = r"""{"content":"const pattern = /\\s+\\d+/;"}"""
-
-        # The generated text contains raw invalid JSON escapes: \s and \d.
         raw = r"""{"content":"const pattern = /\s+\d+/;"}"""
         repaired = repair_generated_json(raw)
 
