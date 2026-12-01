@@ -540,7 +540,7 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                 },
             ],
             temperature=0.2,
-            max_completion_tokens=6000,
+            max_completion_tokens=7000,
             reasoning_effort="medium",
             reasoning_format="hidden",
             response_format={"type": "json_object"},
