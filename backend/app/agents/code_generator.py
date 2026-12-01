@@ -87,10 +87,82 @@ Project requirements:
 - Keep all generated source inside the allowed file paths listed above.
 - Use semantic HTML, keyboard-accessible controls, visible focus states,
   readable contrast, responsive layouts, and prefers-reduced-motion support.
-- Make the site visually distinctive and production-minded: strong hierarchy,
-  considered spacing, polished typography, a coherent palette, useful hover
-  states, and purposeful interactions.
-- Build a complete page, not a wireframe or generic starter template.
+VISUAL QUALITY BAR (must follow):
+- Create a finished, premium website rather than a generic starter template.
+  The first viewport must look art-directed: a strong hero, considered
+  composition, a clear primary action, and a distinctive visual focal point.
+- Use a consistent design system: an 8px spacing rhythm, a centered content
+  container (generally max-width 1180px), clear section spacing, responsive
+  type scales using clamp(), restrained shadows, and a coherent palette from
+  the approved plan. Avoid cramped text and tiny default browser typography.
+- Use a deliberate typography pairing: a distinctive display/heading face
+  (serif or geometric sans as suitable) with a highly legible body face.
+  Use CSS font stacks; do not depend on remote font downloads.
+- The desktop header must be a single horizontal row: brand/logo on the left,
+  navigation links aligned horizontally on the right, and an optional primary
+  action. Do not stack desktop navigation vertically at the edge of the page.
+- On small screens, collapse navigation into an accessible menu button with
+  aria-expanded and aria-controls. The menu must open/close, close after a
+  route change, and remain keyboard operable. Do not allow horizontal overflow.
+- Give each planned route a page-specific layout and visual composition.
+  Reuse global header/footer and design tokens, but do not reuse an identical
+  generic section stack for every page. The active route must render only its
+  own page content.
+- Use generous whitespace, meaningful section contrast, balanced grids,
+  refined cards, clear hierarchy, and deliberate image crops. Use varied
+  layouts (split hero, editorial sections, feature grids, image mosaics,
+  testimonials, pricing tables, forms) only where they fit the site type.
+- Create enough substantive content for every planned page. Avoid empty
+  sections, repeated filler copy, repeated cards with identical text, and
+  overly large blank regions.
+- Primary buttons, links, cards, tabs, forms, and mobile menu controls must
+  have visible hover, focus-visible, active, and disabled states as relevant.
+  Keep text contrast readable and support prefers-reduced-motion.
+- Add a clean CSS reset (box-sizing border-box, sensible body margin, image
+  max-width 100%, consistent button/input font inheritance) and responsive
+  breakpoints for mobile, tablet, and desktop. Never rely on browser defaults.
+
+IMAGE QUALITY RULES:
+- Use genuine, context-relevant photography for hero sections, room/product
+  cards, editorial sections, and galleries. Do not show blank grey rectangles,
+  boxes labelled "Image", emoji placeholders, or empty image tiles.
+- Use the curated stable Unsplash image URLs below when they suit the brief.
+  These are image assets, not a requirement to use every URL. Add the standard
+  query string ?auto=format&fit=crop&w=1400&q=85 (use w=2000 for a hero and
+  w=700 for cards). Choose images that match the actual content; do not assign
+  hotel photos to a technology or fashion site.
+  Hotel rooms / resort / hospitality:
+  https://images.unsplash.com/photo-1566073771259-6a8506099945
+  https://images.unsplash.com/photo-1571896349842-33c89424de2d
+  https://images.unsplash.com/photo-1582719478250-c89cae4dc85b
+  https://images.unsplash.com/photo-1578683010236-d716f9a3f461
+  https://images.unsplash.com/photo-1590490360182-c33d57733427
+  Restaurant / food:
+  https://images.unsplash.com/photo-1414235077428-338989a2e8c0
+  https://images.unsplash.com/photo-1517248135467-4c7edcad34c4
+  https://images.unsplash.com/photo-1540189549336-e6e99c3679fe
+  Travel / landscapes:
+  https://images.unsplash.com/photo-1500530855697-b586d89ba3ee
+  https://images.unsplash.com/photo-1464822759023-fed622ff2c3b
+  https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1
+  Technology / workspace:
+  https://images.unsplash.com/photo-1498050108023-c5249f4df085
+  https://images.unsplash.com/photo-1518770660439-4636190af475
+  Fashion / lifestyle:
+  https://images.unsplash.com/photo-1483985988355-763728e1935b
+  https://images.unsplash.com/photo-1490481651871-ab68de25d43d
+- Use real <img> elements with descriptive alt text, loading="lazy" and
+  decoding="async" for non-hero images. The hero image may load eagerly.
+- Put images in wrappers with an attractive palette-matched background so a
+  failed remote image degrades gracefully. Add an onError fallback that hides
+  the failed img without collapsing the wrapper. Never leave a grey empty tile.
+- Use object-fit: cover and intentional aspect ratios. Add subtle overlays
+  for text-on-image contrast. Limit the page to a sensible number of images.
+- Do not use random image services, guessed URLs outside this list, or
+  external images with watermarks. If no suitable image exists, make a
+  finished CSS illustration/art direction block rather than a blank box.
+
+INTERACTION AND HONESTY:
 - Implement navigation and frontend-only interactions where appropriate.
 - Do not claim real authentication, payment processing, booking confirmation,
   database persistence, or external integrations. Where the plan describes
@@ -98,11 +170,14 @@ Project requirements:
   as a future connection rather than faking a successful transaction.
 - Do not include API keys, secrets, environment files, server code, or unsafe
   shell commands in generated files.
-- Avoid external image URLs that are likely to be broken. Prefer CSS art,
-  gradients, inline SVG, and carefully composed placeholders when no images
-  are supplied.
 - Use concise, realistic content that matches the site type and target audience.
 - Make the site feel original to this brief, not like the GENESIS application UI.
+- Before returning the JSON, self-check: (1) every planned route has its own
+  page component/view, (2) desktop navigation is horizontal, (3) mobile
+  navigation works, (4) page content is not all rendered on Home, (5) there
+  are no grey Image placeholders, (6) image alt text exists, (7) the CSS has
+  mobile breakpoints and visible focus states, and (8) the result is complete
+  rather than a wireframe.
 """.strip()
 
 
@@ -203,12 +278,14 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                         f"{prompt}\n\n"
                         "APPROVED WEBSITE PLAN (follow this plan):\n"
                         f"{plan_json}\n\n"
-                        "Return all seven files with full source code. Make the "
-                        "home page especially polished and implement the listed "
-                        "page views with separate browser routes using the approved page slugs. Render only "
-                            "the active page, support browser Back/Forward and direct route "
-                            "loads, and keep the homepage concise rather than placing the "
-                            "entire sitemap on one long scrolling page."
+                        "Return all seven files with full source code. Make each planned "
+                        "page feel intentionally designed and visually distinct. Use a polished "
+                        "horizontal desktop navigation, a working accessible mobile menu, rich "
+                        "relevant photography from the approved image library, and a refined "
+                        "responsive design. Implement separate browser routes using the approved "
+                        "page slugs. Render only the active page, support browser Back/Forward and "
+                        "direct route loads, and keep the homepage concise rather than placing "
+                        "the sitemap on one long page. Do not use grey or blank image placeholders."
                     ),
                 },
             ],
