@@ -103,3 +103,18 @@ class GeneratedProjectResponse(BaseModel):
     project_name: str
     files: list[GeneratedFile]
 
+
+
+class PublishProjectRequest(BaseModel):
+    project_name: str = Field(min_length=2, max_length=60)
+
+
+class PublishedProjectResponse(BaseModel):
+    status: Literal["queued"] = "queued"
+    owner: str
+    repository_name: str
+    repository_url: str
+    website_url: str
+    actions_url: str
+    workflow_path: str
+    commit_sha: str
