@@ -123,9 +123,10 @@ async def generate_website(request: CodeGenerationRequest):
             detail="Groq is not configured. Add GROQ_API_KEY to backend/.env and restart the API.",
         ) from exc
     except PlannerRateLimitError as exc:
+        logger.warning("Groq code-generation rate limit: %s", exc)
         raise HTTPException(
             status_code=429,
-            detail="Groq rate limit reached. Please wait briefly and try again.",
+            detail=str(exc),
         ) from exc
     except PlannerAuthenticationError as exc:
         raise HTTPException(
