@@ -119,6 +119,33 @@ class GitHubPublishTests(unittest.TestCase):
         self.assertTrue(any(req.url.path.endswith("/pages") for req in requests_seen))
         self.assertTrue(any(req.url.path.endswith("/git/refs/heads/main") for req in requests_seen))
 
+
+    def test_403_error_reports_exact_github_endpoint_and_required_permissions(self):
+        def handler(request):
+            return httpx.Response(
+                403,
+                json={"message": "Resource not accessible by personal access token"},
+                headers={
+                    "X-Accepted-GitHub-Permissions": "pages=write, administration=write"
+                },
+            )
+
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            with self.assertRaises(github_publish.GitHubPublishError) as caught:
+                github_publish._api_request(
+                    client,
+                    "POST",
+                    "/repos/testuser/test-site/pages",
+                    expected=(201,),
+                    payload={"build_type": "workflow"},
+                )
+
+        message = str(caught.exception)
+        self.assertIn("POST /repos/testuser/test-site/pages", message)
+        self.assertIn("Resource not accessible by personal access token", message)
+        self.assertIn("Pages: write AND Administration: write", message)
+        self.assertIn("pages=write, administration=write", message)
+
     def test_publish_requires_token(self):
         with self.assertRaisesRegex(github_publish.GitHubPublishError, "GITHUB_TOKEN"):
             github_publish.publish_project("d6d45927221f", "Test Site", "")
