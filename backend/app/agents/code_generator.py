@@ -182,9 +182,8 @@ EXPECTED_NPM_SCRIPTS = {
 }
 APPROVED_IMPORTS = set(APPROVED_RUNTIME_DEPENDENCIES) | set(APPROVED_DEV_DEPENDENCIES)
 JS_IMPORT_RE = re.compile(
-    r"""(?:\\bfrom\\s*|\\bimport\\s*(?:\\(\\s*)?|\\brequire\\s*\\(\\s*)["']([^"']+)["']"""
+    r"""(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)["']([^"']+)["']"""
 )
-
 # The image library is deliberately classified so food sites cannot receive
 # fashion, electronics, travel, hotel, or interior photos by mistake.
 IMAGE_ASSET_CATEGORIES = {
@@ -621,7 +620,7 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                         "Keep the project compact and within 20 files; create supporting src modules only when useful. Prioritize working routes, polished responsive design, "
                         "accurate page content and relevant images. Return strict valid JSON.\n\n"
                         "BRIEF:\n"
-                        f"{prompt[:2500]}\n\n"
+                        f"{prompt[:1600]}\n\n"
                         "PLAN:\n"
                         f"{plan_json}"
                     ),
