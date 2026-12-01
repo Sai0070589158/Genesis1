@@ -3,7 +3,9 @@ from types import SimpleNamespace
 
 from app.agents.code_generator import (
     FOOD_DISH_IMAGE_URLS,
+    HOSPITALITY_IMAGE_URLS,
     _repair_food_image_context,
+    _repair_hospitality_image_context,
 )
 from app.schemas import GeneratedFile
 
@@ -105,6 +107,69 @@ class GeneratedImageContextTests(unittest.TestCase):
         repaired = _repair_food_image_context(
             files,
             SimpleNamespace(site_type="Technology portfolio"),
+        )
+
+        self.assertEqual(repaired[0].content, files[0].content)
+
+
+class GeneratedHospitalityImageContextTests(unittest.TestCase):
+    def setUp(self):
+        self.hotel_plan = SimpleNamespace(site_type="Luxury hotel booking website")
+
+    def repair(self, label, url):
+        generated = [
+            GeneratedFile(
+                path="src/pages/Rooms.jsx",
+                content=f'const room = {{ name: "{label}", image: "{url}" }};',
+            )
+        ]
+        return _repair_hospitality_image_context(generated, self.hotel_plan)[0].content
+
+    def test_replaces_restaurant_photo_on_ocean_view_suite_card(self):
+        food_url = "https://images.unsplash.com/photo-1414235077428-338989a2e8c0"
+        content = self.repair("Ocean View Suite", food_url)
+
+        self.assertIn(HOSPITALITY_IMAGE_URLS["suite"], content)
+        self.assertNotIn(food_url, content)
+
+    def test_replaces_salad_photo_on_garden_villa_card(self):
+        food_url = "https://images.unsplash.com/photo-1540189549336-e6e99c3679fe"
+        content = self.repair("Garden Villa", food_url)
+
+        self.assertIn(HOSPITALITY_IMAGE_URLS["villa"], content)
+        self.assertNotIn(food_url, content)
+
+    def test_preserves_approved_resort_hero_image(self):
+        resort_url = "https://images.unsplash.com/photo-1566073771259-6a8506099945"
+        files = [
+            GeneratedFile(
+                path="src/App.jsx",
+                content=f'const hero = {{ image: "{resort_url}" }};',
+            )
+        ]
+
+        repaired = _repair_hospitality_image_context(files, self.hotel_plan)
+
+        self.assertIn(resort_url, repaired[0].content)
+
+    def test_preserves_matching_hotel_room_photo(self):
+        room_url = HOSPITALITY_IMAGE_URLS["suite"]
+        content = self.repair("Ocean View Suite", room_url)
+
+        self.assertIn(room_url, content)
+
+    def test_does_not_change_non_hospitality_website_images(self):
+        food_url = "https://images.unsplash.com/photo-1414235077428-338989a2e8c0"
+        files = [
+            GeneratedFile(
+                path="src/App.jsx",
+                content=f'const image = "{food_url}";',
+            )
+        ]
+
+        repaired = _repair_hospitality_image_context(
+            files,
+            SimpleNamespace(site_type="Restaurant website"),
         )
 
         self.assertEqual(repaired[0].content, files[0].content)
