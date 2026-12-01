@@ -212,6 +212,31 @@ FOOD_IMAGE_URL_RE = re.compile(
     r"https?://images\.(?:unsplash|pexels)\.com/[^\s\"'<>)]*"
 )
 
+HOSPITALITY_SITE_RE = re.compile(
+    r"hotel|resort|hospitality|guesthouse|guest house|hostel|inn|villa|retreat|"
+    r"lodging|accommodation",
+    re.IGNORECASE,
+)
+HOSPITALITY_SUBJECT_PATTERNS = {
+    "suite": re.compile(r"\\b(?:room|suite|bedroom|guest room|guestroom)\\b", re.IGNORECASE),
+    "villa": re.compile(r"\\b(?:villa|bungalow|cottage|cabin)\\b", re.IGNORECASE),
+    "pool": re.compile(r"\\b(?:pool|beach|spa|wellness|terrace|garden)\\b", re.IGNORECASE),
+    "dining": re.compile(r"\\b(?:restaurant|dining|food|breakfast|menu|bar|cuisine)\\b", re.IGNORECASE),
+}
+HOSPITALITY_IMAGE_URLS = {
+    "suite": "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b",
+    "villa": "https://images.unsplash.com/photo-1571896349842-33c89424de2d",
+    "pool": "https://images.unsplash.com/photo-1566073771259-6a8506099945",
+    "dining": "https://images.unsplash.com/photo-1414235077428-338989a2e8c0",
+    "default": "https://images.unsplash.com/photo-1571896349842-33c89424de2d",
+}
+HOSPITALITY_SUBJECT_ASSETS = {
+    "suite": {"photo-1582719478250-c89cae4dc85b", "photo-1578683010236-d716f9a3f461", "photo-1590490360182-c33d57733427"},
+    "villa": {"photo-1571896349842-33c89424de2d"},
+    "pool": {"photo-1566073771259-6a8506099945"},
+    "dining": {"photo-1414235077428-338989a2e8c0", "photo-1517248135467-4c7edcad34c4"},
+}
+
 SYSTEM_PROMPT = """
 You are GENESIS, an expert React website generator. Return exactly one valid JSON object:
 {"files":[{"path":"package.json","content":"..."},{"path":"index.html","content":"..."},{"path":"vite.config.js","content":"..."},{"path":"src/main.jsx","content":"..."},{"path":"src/App.jsx","content":"..."},{"path":"src/styles.css","content":"..."},{"path":"README.md","content":"..."}]}
@@ -259,6 +284,74 @@ FUNCTIONAL HONESTY:
 - Do not claim real payments, bookings, authentication, databases or integrations unless supplied. Never include secrets, backend code or unsafe shell commands.
 - Before returning, check routes, required files, responsiveness, working menu and image relevance.
 """.strip()
+
+
+def _nearest_hospitality_subject(
+    content: str, url_start: int, url_end: int
+) -> str | None:
+    """Classify the nearest room, villa, amenity or dining label around an image."""
+    candidates: list[tuple[int, str]] = []
+    before = content[max(0, url_start - 900):url_start]
+    after = content[url_end:min(len(content), url_end + 900)]
+
+    for subject, pattern in HOSPITALITY_SUBJECT_PATTERNS.items():
+        before_matches = list(pattern.finditer(before))
+        if before_matches:
+            candidates.append((len(before) - before_matches[-1].end(), subject))
+
+        after_match = pattern.search(after)
+        if after_match:
+            candidates.append((after_match.start(), subject))
+
+    return min(candidates, default=(0, None), key=lambda item: item[0])[1]
+
+
+def _repair_hospitality_image_context(
+    files: list[GeneratedFile], plan: WebsitePlan
+) -> list[GeneratedFile]:
+    """Replace food or unrelated images used in hotel room and villa cards."""
+    if not HOSPITALITY_SITE_RE.search(plan.site_type):
+        return files
+
+    repaired_files: list[GeneratedFile] = []
+    for generated_file in files:
+        original = generated_file.content
+
+        def replace_image(match: re.Match) -> str:
+            url = match.group(0)
+            subject = _nearest_hospitality_subject(original, match.start(), match.end())
+            asset_match = UNSPLASH_IMAGE_RE.search(url) or PEXELS_IMAGE_RE.search(url)
+            asset_id = asset_match.group(1) if asset_match else ""
+            category = IMAGE_ASSET_CATEGORIES.get(asset_id)
+
+            if subject:
+                # Keep only an approved image category for the labelled subject.
+                if asset_id in HOSPITALITY_SUBJECT_ASSETS[subject]:
+                    return url
+                expected_url = HOSPITALITY_IMAGE_URLS[subject]
+                logger.info(
+                    "Replacing mismatched hospitality image (%s) with the %s image.",
+                    asset_id or "unapproved",
+                    subject,
+                )
+                return expected_url
+
+            # Preserve suitable hotel/resort imagery for hero and unlabelled sections.
+            if category == "hospitality":
+                return url
+
+            logger.info(
+                "Replacing unrelated hospitality-site image (%s) with a resort image.",
+                asset_id or "unapproved",
+            )
+            return HOSPITALITY_IMAGE_URLS["default"]
+
+        updated = FOOD_IMAGE_URL_RE.sub(replace_image, original)
+        repaired_files.append(
+            GeneratedFile(path=generated_file.path, content=updated)
+        )
+
+    return repaired_files
 
 
 def _nearest_food_dish(content: str, url_start: int, url_end: int) -> str | None:
@@ -406,6 +499,7 @@ def _validate_generated_files(
         )
 
     repaired_files = _repair_food_image_context(list(by_path.values()), plan)
+    repaired_files = _repair_hospitality_image_context(repaired_files, plan)
     by_path = {generated_file.path: generated_file for generated_file in repaired_files}
     total_characters = sum(len(generated_file.content) for generated_file in repaired_files)
 
