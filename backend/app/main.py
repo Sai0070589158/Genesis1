@@ -95,7 +95,7 @@ async def plan_website(request: GenerateRequest):
             ),
         ) from exc
     except PlannerResponseError as exc:
-        logger.warning("Groq returned a response that did not match the website-plan schema.")
+        logger.warning("Groq website-plan validation failed: %s", exc)
         raise HTTPException(
             status_code=502,
             detail="The AI response could not be converted into a website plan. Please try again.",
