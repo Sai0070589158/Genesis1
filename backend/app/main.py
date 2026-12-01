@@ -140,7 +140,7 @@ async def generate_website(request: CodeGenerationRequest):
             detail=f"Groq model '{settings.groq_model}' is unavailable for this API key.",
         ) from exc
     except PlannerResponseError as exc:
-        logger.warning("Groq returned invalid generated project files.")
+        logger.warning("Groq returned invalid generated project files: %s", exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except PlannerUpstreamError as exc:
         logger.exception("Groq code-generation request failed.")
