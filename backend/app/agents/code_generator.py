@@ -1,6 +1,8 @@
 import json
 import logging
 import re
+from html import escape
+from urllib.parse import quote
 
 from groq import Groq
 from pydantic import ValidationError
@@ -122,6 +124,20 @@ FOOD_SITE_RE = re.compile(
     r"restaurant|food|cafe|café|bakery|catering|diner|takeaway|food truck|"
     r"bar and grill|eatery|culinary",
     re.IGNORECASE,
+)
+
+FOOD_DISH_IMAGE_URLS = {
+    "samosa": "https://images.pexels.com/photos/28075291/pexels-photo-28075291/free-photo-of-samosa.jpeg",
+    "paneer": "https://images.pexels.com/photos/3928854/pexels-photo-3928854.png",
+    "chai": "https://images.pexels.com/photos/36326292/pexels-photo-36326292/free-photo-of-steaming-glass-of-indian-masala-chai-on-table.jpeg",
+}
+FOOD_DISH_PATTERNS = {
+    "samosa": re.compile(r"\bsamosa\b", re.IGNORECASE),
+    "paneer": re.compile(r"\bpaneer(?:\s+tikka)?\b", re.IGNORECASE),
+    "chai": re.compile(r"\b(?:masala\s+)?chai\b|\btea\b", re.IGNORECASE),
+}
+FOOD_IMAGE_URL_RE = re.compile(
+    r"https?://images\.(?:unsplash|pexels)\.com/[^\s\"'<>)]*"
 )
 
 SYSTEM_PROMPT = """
@@ -287,42 +303,122 @@ INTERACTION AND HONESTY:
 """.strip()
 
 
-def _validate_image_context(files: list[GeneratedFile], plan: WebsitePlan) -> None:
-    """Reject images that do not belong to the food-site dish image library."""
+def _nearest_food_dish(content: str, url_start: int, url_end: int) -> str | None:
+    """Find the nearest supported dish label around an image URL."""
+    candidates: list[tuple[int, str]] = []
+    before = content[max(0, url_start - 900):url_start]
+    after = content[url_end:min(len(content), url_end + 900)]
+
+    for dish, pattern in FOOD_DISH_PATTERNS.items():
+        before_matches = list(pattern.finditer(before))
+        if before_matches:
+            candidates.append((len(before) - before_matches[-1].end(), dish))
+
+        after_match = pattern.search(after)
+        if after_match:
+            candidates.append((after_match.start(), dish))
+
+    return min(candidates, default=(0, None), key=lambda item: item[0])[1]
+
+
+def _nearby_food_label(content: str, url_start: int, url_end: int) -> str:
+    """Extract a nearby menu title for a polished image-free fallback."""
+    before = content[max(0, url_start - 500):url_start]
+    after = content[url_end:min(len(content), url_end + 500)]
+    context = before + " " + after
+
+    match = re.search(
+        r"(?:title|name|label|dish)\s*[:=]\s*['\"]([^'\"]{2,48})['\"]",
+        context,
+        re.IGNORECASE,
+    )
+    if match:
+        return match.group(1).strip()
+    return "Freshly prepared"
+
+
+def _food_illustration_data_uri(label: str) -> str:
+    """Create a compact, self-contained plate illustration for unmatched dishes."""
+    safe_label = escape(label[:36])
+    svg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#f4e7d3"/>
+          <stop offset="1" stop-color="#d9b99a"/>
+        </linearGradient>
+        <radialGradient id="plate">
+          <stop offset="0" stop-color="#fffdf8"/>
+          <stop offset="1" stop-color="#e9ddca"/>
+        </radialGradient>
+      </defs>
+      <rect width="900" height="620" fill="url(#bg)"/>
+      <circle cx="450" cy="275" r="205" fill="#795846" opacity=".13"/>
+      <circle cx="450" cy="260" r="195" fill="url(#plate)" stroke="#fff" stroke-width="12"/>
+      <circle cx="450" cy="260" r="154" fill="none" stroke="#d8c6ad" stroke-width="3"/>
+      <ellipse cx="450" cy="270" rx="112" ry="76" fill="#bd7650" opacity=".9"/>
+      <circle cx="405" cy="235" r="24" fill="#d8a35d"/>
+      <circle cx="470" cy="220" r="27" fill="#e0b86d"/>
+      <circle cx="500" cy="285" r="23" fill="#9f4d32"/>
+      <circle cx="430" cy="305" r="26" fill="#d5a45e"/>
+      <path d="M360 270c35-60 55-58 82-8M455 318c32-46 52-45 82-18" fill="none" stroke="#486b48" stroke-width="12" stroke-linecap="round"/>
+      <circle cx="300" cy="105" r="18" fill="#fff" opacity=".55"/>
+      <circle cx="635" cy="145" r="13" fill="#fff" opacity=".45"/>
+      <text x="450" y="535" text-anchor="middle" font-family="Arial,sans-serif" font-size="36" font-weight="700" fill="#49382d">{label}</text>
+      <text x="450" y="575" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" letter-spacing="5" fill="#735b4a">FRESHLY PREPARED</text>
+    </svg>'''.replace("{label}", safe_label)
+    return "data:image/svg+xml;charset=UTF-8," + quote(svg, safe="")
+
+
+def _repair_food_image_context(
+    files: list[GeneratedFile], plan: WebsitePlan
+) -> list[GeneratedFile]:
+    """Replace unrelated photos in food websites instead of failing generation."""
     if not FOOD_SITE_RE.search(plan.site_type):
-        return
+        return files
 
-    dish_assets = {
-        "28075291": "samosa",
-        "3928854": "paneer",
-        "36326292": "chai",
-    }
-
+    repaired_files: list[GeneratedFile] = []
     for generated_file in files:
-        for pattern in (UNSPLASH_IMAGE_RE, PEXELS_IMAGE_RE):
-            for match in pattern.finditer(generated_file.content):
-                asset_id = match.group(1)
-                category = IMAGE_ASSET_CATEGORIES.get(asset_id)
+        content = generated_file.content
 
-                if asset_id not in dish_assets:
-                    category_name = category or "unapproved"
-                    raise PlannerResponseError(
-                        "Food websites may only use the approved dish-specific "
-                        f"images. The generated project included a {category_name} "
-                        f"image ({asset_id}). Use a matching dish image or CSS artwork."
-                    )
+        def replace_image(match: re.Match) -> str:
+            url = match.group(0)
+            nearby_dish = _nearest_food_dish(content, match.start(), match.end())
+            asset_match = UNSPLASH_IMAGE_RE.search(url) or PEXELS_IMAGE_RE.search(url)
+            asset_id = asset_match.group(1) if asset_match else ""
+            category = IMAGE_ASSET_CATEGORIES.get(asset_id)
 
-                required_term = dish_assets[asset_id]
-                nearby_content = (
-                    generated_file.content[max(0, match.start() - 500):match.start()]
-                    + generated_file.content[match.end():min(len(generated_file.content), match.end() + 500)]
-                ).lower()
-                if required_term not in nearby_content:
-                    raise PlannerResponseError(
-                        f"The {required_term} photograph is not associated with a "
-                        "matching dish name in the generated content. Do not reuse "
-                        "a food image for a different menu item."
-                    )
+            if nearby_dish:
+                expected_url = FOOD_DISH_IMAGE_URLS[nearby_dish]
+                current_dish = {
+                    "28075291": "samosa",
+                    "3928854": "paneer",
+                    "36326292": "chai",
+                }.get(asset_id)
+                if current_dish == nearby_dish:
+                    return url
+                logger.info(
+                    "Replacing mismatched generated image (%s) with the %s image.",
+                    asset_id or "unapproved",
+                    nearby_dish,
+                )
+                return expected_url
+
+            # Restaurant interiors are acceptable for venue/ambience sections.
+            if category in {"restaurant-interior", "food-general"}:
+                return url
+
+            label = _nearby_food_label(content, match.start(), match.end())
+            logger.info(
+                "Replacing unrelated food-site image (%s) with an illustration for %s.",
+                asset_id or "unapproved",
+                label,
+            )
+            return _food_illustration_data_uri(label)
+
+        content = FOOD_IMAGE_URL_RE.sub(replace_image, content)
+        repaired_files.append(GeneratedFile(path=generated_file.path, content=content))
+
+    return repaired_files
 
 
 def _validate_generated_files(
@@ -351,10 +447,12 @@ def _validate_generated_files(
             "The generated project is missing required files: " + ", ".join(missing)
         )
 
+    repaired_files = _repair_food_image_context(list(by_path.values()), plan)
+    by_path = {generated_file.path: generated_file for generated_file in repaired_files}
+    total_characters = sum(len(generated_file.content) for generated_file in repaired_files)
+
     if total_characters > MAX_PROJECT_CHARACTERS:
         raise PlannerResponseError("The generated project exceeded the size limit.")
-
-    _validate_image_context(list(by_path.values()), plan)
 
     try:
         package = json.loads(by_path["package.json"].content)
@@ -428,7 +526,7 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                         f"{prompt}\n\n"
                         "APPROVED WEBSITE PLAN (follow this plan):\n"
                         f"{plan_json}\n\n"
-                        "Return all seven files with full source code. The response must be "
+                        "Return all seven files with concise, complete source code. Avoid duplicated markup and oversized comments. The response must be "
                         "strict RFC 8259 JSON that Python json.loads() can parse. Never "
                         "escape apostrophes as \\' in JSON strings. Make each planned page "
                         "feel intentionally designed and visually distinct. Use a polished "
@@ -442,7 +540,7 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                 },
             ],
             temperature=0.2,
-            max_completion_tokens=14000,
+            max_completion_tokens=6000,
             reasoning_effort="medium",
             reasoning_format="hidden",
             response_format={"type": "json_object"},
@@ -465,8 +563,15 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                 "Groq rejected JSON formatting; attempting a targeted repair of "
                 "the failed generation."
             )
-        elif status_code == 429:
-            raise PlannerRateLimitError("Groq rate limit reached.") from exc
+        elif status_code == 429 or (
+            status_code == 413
+            and provider_error.get("code") == "rate_limit_exceeded"
+        ):
+            raise PlannerRateLimitError(
+                "Groq token-per-minute limit reached. The code-generation request "
+                "exceeded the current plan's available token budget; retry after "
+                "the current minute or use a shorter website brief."
+            ) from exc
         elif status_code in (401, 403):
             raise PlannerAuthenticationError("Groq authentication failed.") from exc
         elif status_code == 404:
