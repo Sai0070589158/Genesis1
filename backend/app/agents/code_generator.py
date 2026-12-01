@@ -480,7 +480,7 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                     "role": "user",
                     "content": (
                         "Generate a complete, concise React + Vite site from this brief and approved plan.\n"
-                        "Keep all seven files compact; prioritize working routes, polished responsive design, "
+                        "Keep the project compact and within 20 files; create supporting src modules only when useful. Prioritize working routes, polished responsive design, "
                         "accurate page content and relevant images. Return strict valid JSON.\n\n"
                         "BRIEF:\n"
                         f"{prompt[:2500]}\n\n"
