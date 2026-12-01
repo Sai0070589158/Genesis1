@@ -63,6 +63,7 @@ async def api_status():
     return {
         "service": "genesis-api",
         "groq_configured": bool(settings.groq_api_key.strip()),
+        "github_configured": bool(settings.github_token.strip()),
         "model": settings.groq_model,
     }
 
