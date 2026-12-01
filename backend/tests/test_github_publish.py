@@ -58,6 +58,19 @@ class GitHubPublishTests(unittest.TestCase):
 
                 if method == "GET" and path == "/user":
                     return httpx.Response(200, json={"login": "testuser"})
+                if method == "GET" and path == "/repos/testuser/azure-bay-retreat-abc123":
+                    return httpx.Response(
+                        200,
+                        json={
+                            "full_name": "testuser/azure-bay-retreat-abc123",
+                            "description": "Azure Bay Retreat - generated with GENESIS",
+                            "size": 0,
+                        },
+                    )
+                if method == "GET" and path.endswith("/git/ref/heads/main"):
+                    return httpx.Response(404, json={"message": "Not Found"})
+                if method == "GET" and path.endswith("/pages"):
+                    return httpx.Response(404, json={"message": "Not Found"})
                 if method == "POST" and path == "/user/repos":
                     return httpx.Response(
                         201,
@@ -116,8 +129,9 @@ class GitHubPublishTests(unittest.TestCase):
         self.assertEqual(result["owner"], "testuser")
         self.assertEqual(result["commit_sha"], "commit-workflow")
         self.assertIn("/actions", result["actions_url"])
-        self.assertTrue(any(req.url.path.endswith("/pages") for req in requests_seen))
-        self.assertTrue(any(req.url.path.endswith("/git/refs/heads/main") for req in requests_seen))
+        self.assertTrue(any(req.method == "POST" and req.url.path.endswith("/pages") for req in requests_seen))
+        self.assertTrue(any(req.method == "POST" and req.url.path.endswith("/git/refs") for req in requests_seen))
+        self.assertFalse(any(req.method == "POST" and req.url.path == "/user/repos" for req in requests_seen))
 
 
     def test_403_error_reports_exact_github_endpoint_and_required_permissions(self):
