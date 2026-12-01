@@ -166,6 +166,24 @@ REQUIRED_PATHS = {
     "src/styles.css",
 }
 MAX_PROJECT_CHARACTERS = 180_000
+APPROVED_RUNTIME_DEPENDENCIES = {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "lucide-react": "^0.468.0",
+}
+APPROVED_DEV_DEPENDENCIES = {
+    "vite": "^6.0.5",
+    "@vitejs/plugin-react": "^4.3.4",
+}
+EXPECTED_NPM_SCRIPTS = {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+}
+APPROVED_IMPORTS = set(APPROVED_RUNTIME_DEPENDENCIES) | set(APPROVED_DEV_DEPENDENCIES)
+JS_IMPORT_RE = re.compile(
+    r"""(?:\\bfrom\\s*|\\bimport\\s*(?:\\(\\s*)?|\\brequire\\s*\\(\\s*)["']([^"']+)["']"""
+)
 
 # The image library is deliberately classified so food sites cannot receive
 # fashion, electronics, travel, hotel, or interior photos by mistake.
@@ -251,6 +269,8 @@ OUTPUT RULES:
 STACK:
 - React 18, React DOM 18, Vite 6, lucide-react.
 - Exact versions: react ^18.3.1, react-dom ^18.3.1, lucide-react ^0.468.0, vite ^6.0.5, @vitejs/plugin-react ^4.3.4.
+- package.json must contain exactly these approved dependencies: react, react-dom, lucide-react; and devDependencies: vite, @vitejs/plugin-react. Do not add any other npm packages or import any other external package.
+- Use CSS animations instead of animation libraries, the History API instead of routing libraries, and lucide-react instead of other icon packages.
 - package.json type=module; scripts exactly dev=vite, build=vite build, preview=vite preview.
 - vite.config.js uses React plugin and base "./".
 - main.jsx mounts App.jsx and imports styles.css.
@@ -473,6 +493,61 @@ def _repair_food_image_context(
     return repaired_files
 
 
+def _normalize_package_manifest(
+    package_content: str, generated_files: list[GeneratedFile]
+) -> str:
+    """Create the exact supported package manifest and reject unsupported imports."""
+    try:
+        package = json.loads(package_content)
+    except json.JSONDecodeError as exc:
+        raise PlannerResponseError("Generated package.json is not valid JSON.") from exc
+
+    if not isinstance(package, dict):
+        raise PlannerResponseError("Generated package.json must contain a JSON object.")
+
+    for section in ("dependencies", "devDependencies"):
+        value = package.get(section, {})
+        if not isinstance(value, dict):
+            raise PlannerResponseError(
+                f"Generated package.json {section} must be a JSON object."
+            )
+
+    imported_packages: set[str] = set()
+    for generated_file in generated_files:
+        if not generated_file.path.endswith((".js", ".jsx")):
+            continue
+        for match in JS_IMPORT_RE.finditer(generated_file.content):
+            specifier = match.group(1).strip()
+            if (
+                not specifier
+                or specifier.startswith((".", "/", "#", "node:"))
+                or "://" in specifier
+            ):
+                continue
+
+            parts = specifier.split("/")
+            package_name = "/".join(parts[:2]) if specifier.startswith("@") else parts[0]
+            if package_name not in APPROVED_IMPORTS:
+                imported_packages.add(package_name)
+
+    if imported_packages:
+        names = ", ".join(sorted(imported_packages))
+        raise PlannerResponseError(
+            "Generated code imports unsupported npm packages: "
+            f"{names}. Use only React, React DOM, lucide-react and the approved Vite tools."
+        )
+
+    # Genesis owns the dependency set and scripts. Unused package additions from
+    # the model are discarded; required approved packages are pinned to build-tested versions.
+    normalized = {
+        "type": "module",
+        "scripts": EXPECTED_NPM_SCRIPTS,
+        "dependencies": APPROVED_RUNTIME_DEPENDENCIES,
+        "devDependencies": APPROVED_DEV_DEPENDENCIES,
+    }
+    return json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
+
+
 def _validate_generated_files(
     payload: GeneratedFilesPayload, plan: WebsitePlan
 ) -> list[GeneratedFile]:
@@ -507,46 +582,14 @@ def _validate_generated_files(
     if total_characters > MAX_PROJECT_CHARACTERS:
         raise PlannerResponseError("The generated project exceeded the size limit.")
 
-    try:
-        package = json.loads(by_path["package.json"].content)
-    except (json.JSONDecodeError, KeyError) as exc:
-        raise PlannerResponseError("Generated package.json is not valid JSON.") from exc
-
-    if not isinstance(package, dict):
-        raise PlannerResponseError("Generated package.json must contain a JSON object.")
-
-    scripts = package.get("scripts", {})
-    dependencies = package.get("dependencies", {})
-    dev_dependencies = package.get("devDependencies", {})
-    if not all(isinstance(value, dict) for value in (scripts, dependencies, dev_dependencies)):
-        raise PlannerResponseError("Generated package.json has invalid scripts or dependency sections.")
-    if package.get("type") != "module":
-        raise PlannerResponseError('Generated package.json must set "type": "module".')
-
-    expected_scripts = {
-        "dev": "vite",
-        "build": "vite build",
-        "preview": "vite preview",
-    }
-    if scripts != expected_scripts:
-        raise PlannerResponseError(
-            "Generated package.json contains unsupported or missing npm scripts."
-        )
-
-    allowed_dependencies = {"react", "react-dom", "lucide-react"}
-    allowed_dev_dependencies = {"vite", "@vitejs/plugin-react"}
-    if set(dependencies) != allowed_dependencies:
-        raise PlannerResponseError(
-            "Generated package.json must use only the approved runtime dependencies."
-        )
-    if set(dev_dependencies) != allowed_dev_dependencies:
-        raise PlannerResponseError(
-            "Generated package.json must use only the approved Vite development dependencies."
-        )
-
-    for version in list(dependencies.values()) + list(dev_dependencies.values()):
-        if not isinstance(version, str) or not version.startswith(("^", "~")):
-            raise PlannerResponseError("Generated dependency versions must use semver ranges.")
+    normalized_package = _normalize_package_manifest(
+        by_path["package.json"].content,
+        list(by_path.values()),
+    )
+    by_path["package.json"] = GeneratedFile(
+        path="package.json",
+        content=normalized_package,
+    )
 
     return [by_path[path] for path in sorted(by_path)]
 
@@ -585,7 +628,7 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                 },
             ],
             temperature=0.2,
-            max_completion_tokens=6000,
+            max_completion_tokens=4500,
             reasoning_effort="low",
             reasoning_format="hidden",
             response_format={"type": "json_object"},
