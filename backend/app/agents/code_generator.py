@@ -117,7 +117,7 @@ IMAGE_ASSET_CATEGORIES = {
 }
 
 UNSPLASH_IMAGE_RE = re.compile(r"https?://images\.unsplash\.com/(photo-[A-Za-z0-9-]+)(?:\?[^\s\"'<>)]*)?")
-PEXELS_IMAGE_RE = re.compile(r"https?://images\.pexels\.com/photos/(\d+)/[^\s\"'<>)]*)
+PEXELS_IMAGE_RE = re.compile(r"https?://images\.pexels\.com/photos/(\d+)/[^\s\"'<>)]*")
 FOOD_SITE_RE = re.compile(
     r"restaurant|food|cafe|café|bakery|catering|diner|takeaway|food truck|"
     r"bar and grill|eatery|culinary",
