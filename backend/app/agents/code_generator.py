@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 
 from groq import Groq
 from pydantic import ValidationError
@@ -92,6 +93,37 @@ REQUIRED_PATHS = {
 }
 MAX_PROJECT_CHARACTERS = 180_000
 
+# The image library is deliberately classified so food sites cannot receive
+# fashion, electronics, travel, hotel, or interior photos by mistake.
+IMAGE_ASSET_CATEGORIES = {
+    "photo-1566073771259-6a8506099945": "hospitality",
+    "photo-1571896349842-33c89424de2d": "hospitality",
+    "photo-1582719478250-c89cae4dc85b": "hospitality",
+    "photo-1578683010236-d716f9a3f461": "hospitality",
+    "photo-1590490360182-c33d57733427": "hospitality",
+    "photo-1414235077428-338989a2e8c0": "food",
+    "photo-1540189549336-e6e99c3679fe": "food",
+    "photo-1517248135467-4c7edcad34c4": "restaurant-interior",
+    "photo-1500530855697-b586d89ba3ee": "travel",
+    "photo-1464822759023-fed622ff2c3b": "travel",
+    "photo-1476514525535-07fb3b4ae5f1": "travel",
+    "photo-1498050108023-c5249f4df085": "technology",
+    "photo-1518770660439-4636190af475": "technology",
+    "photo-1483985988355-763728e1935b": "fashion",
+    "photo-1490481651871-ab68de25d43d": "fashion",
+    "28075291": "food",
+    "3928854": "food",
+    "36326292": "food",
+}
+
+UNSPLASH_IMAGE_RE = re.compile(r"https?://images\\.unsplash\\.com/(photo-[A-Za-z0-9-]+)")
+PEXELS_IMAGE_RE = re.compile(r"https?://images\\.pexels\\.com/photos/(\\d+)/")
+FOOD_SITE_RE = re.compile(
+    r"restaurant|food|cafe|café|bakery|catering|diner|takeaway|food truck|"
+    r"bar and grill|eatery|culinary",
+    re.IGNORECASE,
+)
+
 SYSTEM_PROMPT = """
 You are the GENESIS React Website Code Generation Agent.
 
@@ -183,25 +215,40 @@ VISUAL QUALITY BAR (must follow):
   max-width 100%, consistent button/input font inheritance) and responsive
   breakpoints for mobile, tablet, and desktop. Never rely on browser defaults.
 
-IMAGE QUALITY RULES:
-- Use genuine, context-relevant photography for hero sections, room/product
-  cards, editorial sections, and galleries. Do not show blank grey rectangles,
-  boxes labelled "Image", emoji placeholders, or empty image tiles.
-- Use the curated stable Unsplash image URLs below when they suit the brief.
-  These are image assets, not a requirement to use every URL. Add the standard
-  query string ?auto=format&fit=crop&w=1400&q=85 (use w=2000 for a hero and
-  w=700 for cards). Choose images that match the actual content; do not assign
-  hotel photos to a technology or fashion site.
+IMAGE QUALITY AND RELEVANCE RULES (STRICT):
+- Every photograph must depict the actual subject of the section or card. Match
+  the visible content, not merely the website's broad industry.
+- NEVER use fashion, electronics, travel, hotel-room, or restaurant-interior
+  photos as food/menu item images. NEVER use a clothing rack for a dish, a
+  circuit board for a drink, or a dining room photo for a named food item.
+- For restaurant, cafe, bakery, catering, and food websites, use ONLY the
+  food-specific assets in the list below. Do not use the other categories.
+- Dish-specific assets (use only for the matching named dish):
+  Samosa:
+  https://images.pexels.com/photos/28075291/pexels-photo-28075291/free-photo-of-samosa.jpeg
+  Paneer tikka:
+  https://images.pexels.com/photos/3928854/pexels-photo-3928854.png
+  Masala chai:
+  https://images.pexels.com/photos/36326292/pexels-photo-36326292/free-photo-of-steaming-glass-of-indian-masala-chai-on-table.jpeg
+- General food assets (use only when the visible food genuinely matches the
+  card/section; do not pretend these show a different named dish):
+  https://images.unsplash.com/photo-1414235077428-338989a2e8c0
+  https://images.unsplash.com/photo-1540189549336-e6e99c3679fe
+- The following photo is a restaurant interior, NOT a dish photograph. It is
+  not approved for food projects; do not use it:
+  https://images.unsplash.com/photo-1517248135467-4c7edcad34c4
+- If the library has no photograph matching a specific menu item, do not
+  substitute a random image or reuse an unrelated dish. Build a polished,
+  dish-specific CSS illustration using appropriate ingredient colors/shapes,
+  or use a tasteful image-free card design. Never use emoji as a placeholder.
+- Do not repeat the same dish photo for different menu items.
+- For other site types, use only the matching category:
   Hotel rooms / resort / hospitality:
   https://images.unsplash.com/photo-1566073771259-6a8506099945
   https://images.unsplash.com/photo-1571896349842-33c89424de2d
   https://images.unsplash.com/photo-1582719478250-c89cae4dc85b
   https://images.unsplash.com/photo-1578683010236-d716f9a3f461
   https://images.unsplash.com/photo-1590490360182-c33d57733427
-  Restaurant / food:
-  https://images.unsplash.com/photo-1414235077428-338989a2e8c0
-  https://images.unsplash.com/photo-1517248135467-4c7edcad34c4
-  https://images.unsplash.com/photo-1540189549336-e6e99c3679fe
   Travel / landscapes:
   https://images.unsplash.com/photo-1500530855697-b586d89ba3ee
   https://images.unsplash.com/photo-1464822759023-fed622ff2c3b
@@ -212,16 +259,16 @@ IMAGE QUALITY RULES:
   Fashion / lifestyle:
   https://images.unsplash.com/photo-1483985988355-763728e1935b
   https://images.unsplash.com/photo-1490481651871-ab68de25d43d
-- Use real <img> elements with descriptive alt text, loading="lazy" and
-  decoding="async" for non-hero images. The hero image may load eagerly.
+- For all images, use descriptive alt text that describes the actual photograph,
+  loading="lazy" and decoding="async" for non-hero images. Add the standard
+  query string ?auto=format&fit=crop&w=1400&q=85 (use w=2000 for a hero and
+  w=700 for cards) to Unsplash URLs. Pexels URLs may use ?auto=compress&cs=tinysrgb&w=700.
 - Put images in wrappers with an attractive palette-matched background so a
   failed remote image degrades gracefully. Add an onError fallback that hides
-  the failed img without collapsing the wrapper. Never leave a grey empty tile.
-- Use object-fit: cover and intentional aspect ratios. Add subtle overlays
-  for text-on-image contrast. Limit the page to a sensible number of images.
-- Do not use random image services, guessed URLs outside this list, or
-  external images with watermarks. If no suitable image exists, make a
-  finished CSS illustration/art direction block rather than a blank box.
+  the failed img without collapsing the wrapper.
+- Before returning JSON, inspect every image URL and its nearby card/section
+  title. Reject any mismatch. If no suitable image is available, use CSS art
+  direction rather than an unrelated photograph.
 
 INTERACTION AND HONESTY:
 - Implement navigation and frontend-only interactions where appropriate.
@@ -242,7 +289,39 @@ INTERACTION AND HONESTY:
 """.strip()
 
 
-def _validate_generated_files(payload: GeneratedFilesPayload) -> list[GeneratedFile]:
+def _validate_image_context(files: list[GeneratedFile], plan: WebsitePlan) -> None:
+    """Reject images from unrelated visual categories, especially on food sites."""
+    food_site = bool(FOOD_SITE_RE.search(plan.site_type))
+    if not food_site:
+        return
+
+    for generated_file in files:
+        for match in UNSPLASH_IMAGE_RE.finditer(generated_file.content):
+            asset_id = match.group(1)
+            category = IMAGE_ASSET_CATEGORIES.get(asset_id)
+            if category is None:
+                raise PlannerResponseError(
+                    f"Generated image is not in the approved image library: {asset_id}"
+                )
+            if category != "food":
+                raise PlannerResponseError(
+                    "Food websites may only use food photographs. "
+                    f"The generated project used a {category} image ({asset_id}). "
+                    "Regenerate using a matching food image or a CSS illustration."
+                )
+
+        for match in PEXELS_IMAGE_RE.finditer(generated_file.content):
+            asset_id = match.group(1)
+            category = IMAGE_ASSET_CATEGORIES.get(asset_id)
+            if category != "food":
+                raise PlannerResponseError(
+                    f"Generated Pexels image is not approved for a food website: {asset_id}"
+                )
+
+
+def _validate_generated_files(
+    payload: GeneratedFilesPayload, plan: WebsitePlan
+) -> list[GeneratedFile]:
     by_path: dict[str, GeneratedFile] = {}
     total_characters = 0
 
@@ -268,6 +347,8 @@ def _validate_generated_files(payload: GeneratedFilesPayload) -> list[GeneratedF
 
     if total_characters > MAX_PROJECT_CHARACTERS:
         raise PlannerResponseError("The generated project exceeded the size limit.")
+
+    _validate_image_context(list(by_path.values()), plan)
 
     try:
         package = json.loads(by_path["package.json"].content)
@@ -436,4 +517,4 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
             "Groq returned code that did not match the expected project structure."
         ) from exc
 
-    return _validate_generated_files(payload)
+    return _validate_generated_files(payload, plan)
