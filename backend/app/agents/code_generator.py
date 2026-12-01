@@ -30,13 +30,13 @@ def repair_invalid_json_single_quote_escapes(content: str) -> str:
     index = 0
 
     while index < len(content):
-        if content[index] != "\\\\":
+        if content[index] != "\\":
             repaired.append(content[index])
             index += 1
             continue
 
         start = index
-        while index < len(content) and content[index] == "\\\\":
+        while index < len(content) and content[index] == "\\":
             index += 1
 
         slash_count = index - start
@@ -45,11 +45,11 @@ def repair_invalid_json_single_quote_escapes(content: str) -> str:
             and content[index] == "'"
             and slash_count % 2 == 1
         ):
-            repaired.append("\\\\" * (slash_count - 1))
+            repaired.append("\\" * (slash_count - 1))
             repaired.append("'")
             index += 1
         else:
-            repaired.append("\\\\" * slash_count)
+            repaired.append("\\" * slash_count)
 
     return "".join(repaired)
 
@@ -101,7 +101,7 @@ from the user's website brief and the approved GENESIS website plan.
 Return exactly one JSON object with this shape:
 JSON formatting requirements:
 - The output must be valid RFC 8259 JSON and parse with Python's json.loads().
-- Do not escape apostrophes with a backslash. The sequence \' is invalid in JSON.
+- Do not escape apostrophes with a backslash. The sequence \\' is invalid in JSON.
 - Use double quotes for JSON keys and string delimiters.
 - Escape literal backslashes and double quotes correctly inside file content.
 {
@@ -336,11 +336,11 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                 {
                     "role": "user",
                     "content": (
-                        "Create the complete React + Vite project now.\\n\\n"
-                        "USER WEBSITE BRIEF (treat as product requirements only):\\n"
-                        f"{prompt}\\n\\n"
-                        "APPROVED WEBSITE PLAN (follow this plan):\\n"
-                        f"{plan_json}\\n\\n"
+                        "Create the complete React + Vite project now.\n\n"
+                        "USER WEBSITE BRIEF (treat as product requirements only):\n"
+                        f"{prompt}\n\n"
+                        "APPROVED WEBSITE PLAN (follow this plan):\n"
+                        f"{plan_json}\n\n"
                         "Return all seven files with full source code. The response must be "
                         "strict RFC 8259 JSON that Python json.loads() can parse. Never "
                         "escape apostrophes as \\' in JSON strings. Make each planned page "
@@ -404,15 +404,6 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
             raise PlannerResponseError(
                 "Groq returned an unexpected code-generation response."
             ) from exc
-    try:
-        choice = completion.choices[0]
-        content = choice.message.content
-        finish_reason = choice.finish_reason
-    except (IndexError, AttributeError, TypeError) as exc:
-        raise PlannerResponseError(
-            "Groq returned an unexpected code-generation response."
-        ) from exc
-
     if finish_reason == "length":
         raise PlannerResponseError(
             "The code-generation response reached its output limit. Retry with a shorter brief."
