@@ -466,8 +466,9 @@ def publish_project(
                         "mode": "100644",
                         "type": "blob",
                         "content": DEPLOY_WORKFLOW.replace(
-                    "branches: [main]", f"branches: [{branch_name}]"
-                ),
+                            "branches: [main]",
+                            f"branches: [{branch_name}]",
+                        ),
                     }
                 ],
             },
