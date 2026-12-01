@@ -638,3 +638,12 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #9
     font-size: 7px;
   }
 }
+
+
+/* GitHub Pages publishing */
+.github-publish-result{display:flex;flex-direction:column;gap:7px;margin-top:12px}
+.github-publish-result p{margin:0 0 4px;color:#a8bbce;font-size:9px;line-height:1.65}
+.github-publish-result .workspace-retry-button{margin-top:0;text-decoration:none}
+.github-pages-url{display:block;margin-top:7px;color:#9ec9f6;font-size:9px;line-height:1.5;overflow-wrap:anywhere}
+.github-pages-url:hover{color:#e4f1ff;text-decoration:underline}
+.workspace-retry-button:disabled{opacity:.6;cursor:wait}
