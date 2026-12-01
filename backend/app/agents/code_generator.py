@@ -324,6 +324,10 @@ WEBSITE QUALITY:
 - Build a polished, visually distinctive, complete responsive site, not a wireframe or generic template.
 - Implement every planned page as a separate view and route. Home is "/", other routes use the plan's exact slugs. Use History API pushState/popstate; Back/Forward and direct route refresh must work.
 - One shared horizontal desktop header, accessible mobile menu with aria-expanded/aria-controls, shared footer.
+- Keep every JavaScript binding unique. Never declare the same function, const, let, class or import name twice in one module. Define each page component exactly once.
+- Name the home page component HomePage (never Home). Use RoomsPage, ExperiencesPage and ContactPage for the other page components.
+- If importing the Home icon from lucide-react, alias it as HomeIcon: import { Home as HomeIcon }. Never import a symbol that conflicts with a locally declared component or variable.
+- Before returning, scan every file for duplicate imports/declarations and fix all naming collisions.
 - Make each page's layout fit its purpose. Use clear hierarchy, generous spacing, coherent palette, responsive clamp() typography, semantic HTML, visible focus states and reduced-motion support.
 - Use concise but useful copy. Avoid duplicate filler content, excessive comments, giant arrays and repeated markup. Keep generated files compact enough to fit the response budget.
 
