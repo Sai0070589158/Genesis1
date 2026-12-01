@@ -1,6 +1,43 @@
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+
+BASE_GENERATED_FILES = {
+    "package.json",
+    "index.html",
+    "vite.config.js",
+    "src/main.jsx",
+    "src/App.jsx",
+    "src/styles.css",
+    "README.md",
+}
+SOURCE_FILE_PATH_RE = re.compile(
+    r"^src/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9][A-Za-z0-9_.-]*\\.(?:jsx|js|css|json|svg)$"
+)
+
+
+def normalize_generated_file_path(path: str) -> str | None:
+    """Normalize a generated path and allow only safe Vite project files."""
+    if not isinstance(path, str):
+        return None
+
+    normalized = path.strip().replace("\\\\", "/")
+    if normalized in BASE_GENERATED_FILES:
+        return normalized
+    if len(normalized) > 120 or not SOURCE_FILE_PATH_RE.fullmatch(normalized):
+        return None
+
+    parts = normalized.split("/")
+    if (
+        len(parts) > 6
+        or any(part.startswith(".") for part in parts)
+        or any(part.lower() in {"node_modules", "dist"} for part in parts)
+    ):
+        return None
+
+    return normalized
 
 
 class GenerateRequest(BaseModel):
@@ -56,7 +93,7 @@ class GeneratedFile(BaseModel):
 
 
 class GeneratedFilesPayload(BaseModel):
-    files: list[GeneratedFile] = Field(min_length=6, max_length=8)
+    files: list[GeneratedFile] = Field(min_length=6, max_length=20)
 
 
 class GeneratedProjectResponse(BaseModel):
