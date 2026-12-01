@@ -65,10 +65,24 @@ class GitHubPublishTests(unittest.TestCase):
                             "full_name": "testuser/azure-bay-retreat-abc123",
                             "description": "Azure Bay Retreat - generated with GENESIS",
                             "size": 0,
+                            "default_branch": "main",
                         },
                     )
                 if method == "GET" and path.endswith("/git/ref/heads/main"):
-                    return httpx.Response(404, json={"message": "Not Found"})
+                    return httpx.Response(409, json={"message": "Git Repository is empty."})
+                if method == "PUT" and path.endswith("/contents/README.md"):
+                    payload = json.loads(request.content.decode("utf-8"))
+                    self.assertEqual(payload["message"], "Initialize repository for GENESIS publishing")
+                    self.assertTrue(payload["content"])
+                    return httpx.Response(
+                        201,
+                        json={"commit": {"sha": "commit-initial"}},
+                    )
+                if method == "GET" and path.endswith("/git/commits/commit-initial"):
+                    return httpx.Response(
+                        200,
+                        json={"tree": {"sha": "tree-initial"}},
+                    )
                 if method == "GET" and path.endswith("/pages"):
                     return httpx.Response(404, json={"message": "Not Found"})
                 if method == "POST" and path == "/user/repos":
@@ -88,6 +102,7 @@ class GitHubPublishTests(unittest.TestCase):
                         self.assertIn("actions/deploy-pages@v5", payload["tree"][0]["content"])
                         return httpx.Response(201, json={"sha": "tree-workflow"})
                     self.assertIn("src/App.jsx", names)
+                    self.assertEqual(payload["base_tree"], "tree-initial")
                     return httpx.Response(201, json={"sha": "tree-source"})
                 if method == "POST" and path.endswith("/git/commits"):
                     payload = json.loads(request.content.decode("utf-8"))
@@ -129,8 +144,9 @@ class GitHubPublishTests(unittest.TestCase):
         self.assertEqual(result["owner"], "testuser")
         self.assertEqual(result["commit_sha"], "commit-workflow")
         self.assertIn("/actions", result["actions_url"])
+        self.assertTrue(any(req.method == "PUT" and req.url.path.endswith("/contents/README.md") for req in requests_seen))
         self.assertTrue(any(req.method == "POST" and req.url.path.endswith("/pages") for req in requests_seen))
-        self.assertTrue(any(req.method == "POST" and req.url.path.endswith("/git/refs") for req in requests_seen))
+        self.assertTrue(any(req.method == "PATCH" and req.url.path.endswith("/git/refs/heads/main") for req in requests_seen))
         self.assertFalse(any(req.method == "POST" and req.url.path == "/user/repos" for req in requests_seen))
 
 
