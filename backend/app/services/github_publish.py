@@ -1,4 +1,6 @@
+import os
 import re
+import stat
 from pathlib import Path
 
 import httpx
@@ -114,31 +116,89 @@ def _repository_name(project_name: str, project_id: str) -> str:
 
 
 def _read_project_source(project_dir: Path) -> list[dict]:
+    """Read only publishable project sources without traversing build/dependency folders."""
     entries: list[dict] = []
     total_bytes = 0
+    excluded_directories = {
+        "node_modules",
+        "dist",
+        ".git",
+        ".npm-cache",
+        ".venv",
+        "__pycache__",
+    }
 
-    for file_path in sorted(project_dir.rglob("*")):
-        if file_path.is_symlink() or not file_path.is_file():
-            continue
+    def raise_walk_error(error: OSError) -> None:
+        raise GitHubPublishError(
+            "Could not inspect the generated source folder. Close applications "
+            "that may be locking project files and try publishing again."
+        ) from error
 
-        relative = file_path.relative_to(project_dir).as_posix()
-        normalized = normalize_generated_file_path(relative)
-        if normalized is None:
-            # Exclude build artifacts, npm caches and files created by local builds.
-            continue
+    for current, directory_names, file_names in os.walk(
+        project_dir,
+        topdown=True,
+        followlinks=False,
+        onerror=raise_walk_error,
+    ):
+        current_path = Path(current)
+        relative_directory = current_path.relative_to(project_dir)
 
-        content = file_path.read_text(encoding="utf-8")
-        total_bytes += len(content.encode("utf-8"))
-        if total_bytes > 180_000:
-            raise GitHubPublishError("The source project is too large to publish.")
-        entries.append(
-            {
-                "path": normalized,
-                "mode": "100644",
-                "type": "blob",
-                "content": content,
-            }
-        )
+        # Only root-level generated files and src/ are part of the published app.
+        # Prune dependency/build folders before os.walk can inspect their contents.
+        allowed_directories: list[str] = []
+        for directory_name in directory_names:
+            if directory_name.lower() in excluded_directories:
+                continue
+            if not relative_directory.parts and directory_name != "src":
+                continue
+            if directory_name.startswith("."):
+                continue
+
+            directory_path = current_path / directory_name
+            try:
+                if directory_path.is_symlink():
+                    continue
+            except OSError:
+                continue
+            allowed_directories.append(directory_name)
+        directory_names[:] = allowed_directories
+
+        for file_name in file_names:
+            file_path = current_path / file_name
+            relative = file_path.relative_to(project_dir).as_posix()
+            normalized = normalize_generated_file_path(relative)
+            if normalized is None:
+                continue
+
+            try:
+                file_mode = file_path.lstat().st_mode
+            except OSError as exc:
+                raise GitHubPublishError(
+                    f"Could not read generated source file: {relative}"
+                ) from exc
+
+            # lstat() checks the entry itself, so a symlink is never followed.
+            if not stat.S_ISREG(file_mode):
+                continue
+
+            try:
+                content = file_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError) as exc:
+                raise GitHubPublishError(
+                    f"Could not read generated source file: {relative}"
+                ) from exc
+
+            total_bytes += len(content.encode("utf-8"))
+            if total_bytes > 180_000:
+                raise GitHubPublishError("The source project is too large to publish.")
+            entries.append(
+                {
+                    "path": normalized,
+                    "mode": "100644",
+                    "type": "blob",
+                    "content": content,
+                }
+            )
 
     if not any(item["path"] == "package.json" for item in entries):
         raise GitHubPublishError("The generated project is missing package.json.")
