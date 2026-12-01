@@ -107,8 +107,30 @@ The backend exposes:
 - `POST /api/projects/{project_id}/build` to install approved packages and run the production build in isolation.
 - `GET /api/projects/{project_id}/preview/` to serve the completed static preview.
 
+### GitHub repository publishing and Pages deployment
+
+Implemented:
+- A publish endpoint creates a uniquely named repository under the authenticated GitHub account.
+- GENESIS commits the generated source files to the repository's `main` branch.
+- GENESIS configures GitHub Pages to use a GitHub Actions workflow.
+- A deployment workflow is added to `.github/workflows/deploy.yml`. It installs dependencies, runs the Vite production build, uploads the `dist` artifact, and deploys it to GitHub Pages.
+- The publish response returns the repository URL, Pages URL, and GitHub Actions URL.
+
+Configure `GITHUB_TOKEN` in `backend/.env` before publishing. For a fine-grained personal access token, grant repository creation, Contents, Workflows, Pages, and Administration permissions with write access where required. Keep the token server-side and never expose it in frontend code or commit it. GitHub Pages must be available for the selected repository visibility and account plan.
+
+Endpoint:
+```http
+POST /api/projects/{project_id}/publish
+Content-Type: application/json
+
+{
+  "project_name": "Azure Bay Retreat"
+}
+```
+
+The API returns the repository URL, the expected GitHub Pages URL, and the Actions workflow URL. A `queued` status means the workflow has been pushed; the deployment is complete only after the GitHub Actions run succeeds.
+
 Still to implement:
 - Automatic repair of common build errors.
 - Download generated projects as ZIP files.
-- Automatically create GitHub repositories, push source, and deploy with GitHub Pages.
 - User accounts and persistent project history.
