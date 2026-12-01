@@ -1,8 +1,10 @@
 import unittest
 from types import SimpleNamespace
 
-from app.agents.code_generator import _validate_image_context
-from app.agents.planner import PlannerResponseError
+from app.agents.code_generator import (
+    FOOD_DISH_IMAGE_URLS,
+    _repair_food_image_context,
+)
 from app.schemas import GeneratedFile
 
 
@@ -18,101 +20,94 @@ class GeneratedImageContextTests(unittest.TestCase):
             )
         ]
 
-    def test_allows_samosa_photo_for_samosa(self):
-        _validate_image_context(
-            self.file_with_image(
-                "https://images.pexels.com/photos/28075291/pexels-photo-28075291/free-photo-of-samosa.jpeg",
-                "Samosa",
-            ),
+    def repaired_content(self, url, label):
+        files = _repair_food_image_context(
+            self.file_with_image(url, label),
             self.restaurant_plan,
         )
+        return files[0].content
 
-    def test_allows_paneer_photo_for_paneer_tikka(self):
-        _validate_image_context(
-            self.file_with_image(
-                "https://images.pexels.com/photos/3928854/pexels-photo-3928854.png",
-                "Paneer Tikka",
-            ),
-            self.restaurant_plan,
+    def test_keeps_samosa_photo_for_samosa(self):
+        url = (
+            "https://images.pexels.com/photos/28075291/"
+            "pexels-photo-28075291/free-photo-of-samosa.jpeg"
         )
+        self.assertIn(url, self.repaired_content(url, "Samosa"))
 
-    def test_allows_chai_photo_for_masala_chai(self):
-        _validate_image_context(
-            self.file_with_image(
-                "https://images.pexels.com/photos/36326292/pexels-photo-36326292/free-photo-of-steaming-glass-of-indian-masala-chai-on-table.jpeg",
-                "Masala Chai",
-            ),
-            self.restaurant_plan,
+    def test_keeps_paneer_photo_for_paneer_tikka(self):
+        url = "https://images.pexels.com/photos/3928854/pexels-photo-3928854.png"
+        self.assertIn(url, self.repaired_content(url, "Paneer Tikka"))
+
+    def test_keeps_chai_photo_for_masala_chai(self):
+        url = (
+            "https://images.pexels.com/photos/36326292/"
+            "pexels-photo-36326292/free-photo-of-steaming-glass-of-indian-masala-chai-on-table.jpeg"
         )
+        self.assertIn(url, self.repaired_content(url, "Masala Chai"))
 
-    def test_rejects_samosa_photo_for_paneer_tikka(self):
-        with self.assertRaisesRegex(PlannerResponseError, "not associated"):
-            _validate_image_context(
-                self.file_with_image(
-                    "https://images.pexels.com/photos/28075291/pexels-photo-28075291/free-photo-of-samosa.jpeg",
-                    "Paneer Tikka",
-                ),
-                self.restaurant_plan,
-            )
+    def test_replaces_samosa_photo_with_paneer_photo_for_paneer_tikka(self):
+        samosa_url = (
+            "https://images.pexels.com/photos/28075291/"
+            "pexels-photo-28075291/free-photo-of-samosa.jpeg"
+        )
+        content = self.repaired_content(samosa_url, "Paneer Tikka")
 
-    def test_rejects_fashion_image_on_food_site(self):
-        with self.assertRaisesRegex(PlannerResponseError, "fashion"):
-            _validate_image_context(
-                self.file_with_image(
-                    "https://images.unsplash.com/photo-1490481651871-ab68de25d43d",
-                    "Samosa",
-                ),
-                self.restaurant_plan,
-            )
+        self.assertIn(FOOD_DISH_IMAGE_URLS["paneer"], content)
+        self.assertNotIn(samosa_url, content)
 
-    def test_rejects_technology_image_on_food_site(self):
-        with self.assertRaisesRegex(PlannerResponseError, "technology"):
-            _validate_image_context(
-                self.file_with_image(
-                    "https://images.unsplash.com/photo-1518770660439-4636190af475",
-                    "Masala Chai",
-                ),
-                self.restaurant_plan,
-            )
+    def test_replaces_hotel_photo_with_matching_samosa_photo(self):
+        hotel_url = "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b"
+        content = self.repaired_content(hotel_url, "Samosa")
 
-    def test_rejects_restaurant_interior_for_food_site(self):
-        with self.assertRaisesRegex(PlannerResponseError, "restaurant-interior"):
-            _validate_image_context(
-                self.file_with_image(
-                    "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4",
-                    "Paneer Tikka",
-                ),
-                self.restaurant_plan,
-            )
+        self.assertIn(FOOD_DISH_IMAGE_URLS["samosa"], content)
+        self.assertNotIn(hotel_url, content)
 
-    def test_rejects_generic_food_photo_for_named_dish(self):
-        with self.assertRaisesRegex(PlannerResponseError, "food-general"):
-            _validate_image_context(
-                self.file_with_image(
-                    "https://images.unsplash.com/photo-1414235077428-338989a2e8c0",
-                    "Samosa",
-                ),
-                self.restaurant_plan,
-            )
+    def test_replaces_fashion_photo_with_food_illustration(self):
+        fashion_url = "https://images.unsplash.com/photo-1490481651871-ab68de25d43d"
+        content = self.repaired_content(fashion_url, "Mango Lassi")
 
-    def test_rejects_unknown_unsplash_asset_on_food_site(self):
-        with self.assertRaisesRegex(PlannerResponseError, "unapproved"):
-            _validate_image_context(
-                self.file_with_image(
-                    "https://images.unsplash.com/photo-9999999999999",
-                    "Samosa",
-                ),
-                self.restaurant_plan,
-            )
+        self.assertNotIn(fashion_url, content)
+        self.assertIn("data:image/svg+xml;charset=UTF-8,", content)
+        self.assertIn("Mango%20Lassi", content)
 
-    def test_does_not_apply_food_filter_to_non_food_site(self):
-        _validate_image_context(
-            self.file_with_image(
-                "https://images.unsplash.com/photo-1518770660439-4636190af475",
-                "Circuit board",
-            ),
+    def test_replaces_technology_photo_with_food_illustration(self):
+        technology_url = "https://images.unsplash.com/photo-1518770660439-4636190af475"
+        content = self.repaired_content(technology_url, "Masala Dosa")
+
+        self.assertNotIn(technology_url, content)
+        self.assertIn("data:image/svg+xml;charset=UTF-8,", content)
+
+    def test_replaces_restaurant_interior_when_used_for_a_dish(self):
+        interior_url = "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4"
+        content = self.repaired_content(interior_url, "Paneer Tikka")
+
+        self.assertIn(FOOD_DISH_IMAGE_URLS["paneer"], content)
+        self.assertNotIn(interior_url, content)
+
+    def test_replaces_generic_food_photo_with_specific_dish_photo(self):
+        generic_url = "https://images.unsplash.com/photo-1414235077428-338989a2e8c0"
+        content = self.repaired_content(generic_url, "Samosa")
+
+        self.assertIn(FOOD_DISH_IMAGE_URLS["samosa"], content)
+        self.assertNotIn(generic_url, content)
+
+    def test_replaces_unknown_image_for_unmapped_dish_with_illustration(self):
+        unknown_url = "https://images.unsplash.com/photo-9999999999999"
+        content = self.repaired_content(unknown_url, "Mango Lassi")
+
+        self.assertNotIn(unknown_url, content)
+        self.assertIn("data:image/svg+xml;charset=UTF-8,", content)
+
+    def test_does_not_change_non_food_website_images(self):
+        url = "https://images.unsplash.com/photo-1518770660439-4636190af475"
+        files = self.file_with_image(url, "Circuit board")
+
+        repaired = _repair_food_image_context(
+            files,
             SimpleNamespace(site_type="Technology portfolio"),
         )
+
+        self.assertEqual(repaired[0].content, files[0].content)
 
 
 if __name__ == "__main__":
