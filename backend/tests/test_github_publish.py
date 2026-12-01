@@ -23,8 +23,11 @@ class GitHubPublishTests(unittest.TestCase):
         (root / "src" / "App.jsx").write_text("export default function App() {}", encoding="utf-8")
         (root / "src" / "styles.css").write_text("body { margin: 0; }", encoding="utf-8")
         (root / "dist" / "index.html").write_text("<html></html>", encoding="utf-8")
-        (root / "node_modules").mkdir()
+        (root / "node_modules" / ".bin").mkdir(parents=True)
         (root / "node_modules" / "ignored.js").write_text("ignored", encoding="utf-8")
+        (root / "node_modules" / ".bin" / "baseline-browser-mapping").write_text(
+            "dependency shim that must never be inspected", encoding="utf-8"
+        )
 
     def test_repository_name_is_safe_and_unique(self):
         name = github_publish._repository_name("Azure Bay Retreat!", "d6d45927221f")
