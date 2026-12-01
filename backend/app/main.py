@@ -23,8 +23,11 @@ from app.schemas import (
     GenerateRequest,
     HealthResponse,
     PlanResponse,
+    PublishProjectRequest,
+    PublishedProjectResponse,
 )
 from app.services.project_store import get_project_directory, save_generated_project
+from app.services.github_publish import GitHubPublishError, publish_project
 from app.services.build_service import (
     BuildEnvironmentError,
     BuildFailedError,
@@ -165,6 +168,29 @@ async def generate_website(request: CodeGenerationRequest):
         project_name=request.plan.project_name,
         files=files,
     )
+
+@app.post(
+    "/api/projects/{project_id}/publish",
+    response_model=PublishedProjectResponse,
+)
+async def publish_generated_project(
+    project_id: str,
+    request: PublishProjectRequest,
+):
+    """Create a GitHub repository and queue a GitHub Pages deployment."""
+    try:
+        result = await asyncio.to_thread(
+            publish_project,
+            project_id,
+            request.project_name,
+            settings.github_token,
+            settings.github_default_visibility,
+        )
+        return PublishedProjectResponse(**result)
+    except GitHubPublishError as exc:
+        logger.warning("GitHub publishing failed for project %s: %s", project_id, exc)
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
 
 @app.post("/api/projects/{project_id}/build")
 async def build_project(project_id: str):
