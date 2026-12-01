@@ -277,6 +277,7 @@ IMAGE RELEVANCE (IMPORTANT):
   Travel: https://images.unsplash.com/photo-1500530855697-b586d89ba3ee ; https://images.unsplash.com/photo-1464822759023-fed622ff2c3b ; https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1
   Technology: https://images.unsplash.com/photo-1498050108023-c5249f4df085 ; https://images.unsplash.com/photo-1518770660439-4636190af475
   Fashion: https://images.unsplash.com/photo-1483985988355-763728e1935b ; https://images.unsplash.com/photo-1490481651871-ab68de25d43d
+- For hotel/resort/villa websites, room and suite cards must use hotel-room images from Hospitality, and villa/pool cards must use resort imagery from Hospitality. Never use Food/general images for accommodation cards.
 - Use descriptive alt text, lazy loading for non-hero images, suitable object-fit/aspect ratios and graceful onError fallbacks. Never show blank grey placeholders.
 
 FUNCTIONAL HONESTY:
