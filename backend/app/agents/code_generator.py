@@ -57,6 +57,82 @@ def repair_invalid_json_single_quote_escapes(content: str) -> str:
     return "".join(repaired)
 
 
+def repair_other_invalid_json_escapes(content: str) -> str:
+    """Repair invalid source-code escapes inside JSON strings.
+
+    Models sometimes emit JavaScript/CSS regex escapes such as \s or \d
+    directly inside JSON strings. These are invalid JSON escapes, so the
+    backslash is doubled. Unescaped control characters inside JSON strings
+    are also converted to their JSON escape forms.
+    """
+    repaired: list[str] = []
+    in_string = False
+    index = 0
+    simple_escapes = {'"', "\\", "/", "b", "f", "n", "r", "t"}
+    control_escapes = {
+        "\b": r"\b",
+        "\f": r"\f",
+        "\n": r"\n",
+        "\r": r"\r",
+        "\t": r"\t",
+    }
+
+    while index < len(content):
+        char = content[index]
+
+        if not in_string:
+            repaired.append(char)
+            if char == '"':
+                in_string = True
+            index += 1
+            continue
+
+        if char == '"':
+            repaired.append(char)
+            in_string = False
+            index += 1
+            continue
+
+        if char == "\\":
+            if index + 1 >= len(content):
+                repaired.append(r"\\")
+                index += 1
+                continue
+
+            next_char = content[index + 1]
+            if next_char in simple_escapes:
+                repaired.append(char + next_char)
+                index += 2
+                continue
+
+            if next_char == "u":
+                hex_digits = content[index + 2:index + 6]
+                if len(hex_digits) == 4 and all(
+                    digit in "0123456789abcdefABCDEF" for digit in hex_digits
+                ):
+                    repaired.append(content[index:index + 6])
+                    index += 6
+                    continue
+
+            if next_char == "'":
+                # Apostrophes do not need escaping in JSON strings.
+                repaired.append("'")
+            else:
+                # Preserve a literal backslash for JavaScript/CSS source.
+                repaired.append(r"\\")
+                repaired.append(next_char)
+            index += 2
+            continue
+
+        if ord(char) < 0x20:
+            repaired.append(control_escapes.get(char, rf"\u{ord(char):04x}"))
+        else:
+            repaired.append(char)
+        index += 1
+
+    return "".join(repaired)
+
+
 def _provider_error_details(exc: Exception) -> dict:
     """Return the parsed provider error body when the SDK exposes one."""
     body = getattr(exc, "body", None)
@@ -483,25 +559,36 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
         decoded_content = json.loads(content)
     except json.JSONDecodeError as initial_error:
         repaired_content = repair_invalid_json_single_quote_escapes(content)
-        if repaired_content == content:
-            raise PlannerResponseError(
-                "Groq returned invalid JSON "
-                f"(line {initial_error.lineno}, column {initial_error.colno})."
-            ) from initial_error
-
+        repaired_content = repair_other_invalid_json_escapes(repaired_content)
         try:
             decoded_content = json.loads(repaired_content)
+            logger.warning(
+                "Recovered malformed JSON from Groq (original error: %s at line %s, column %s).",
+                initial_error.msg,
+                initial_error.lineno,
+                initial_error.colno,
+            )
         except json.JSONDecodeError as repaired_error:
             raise PlannerResponseError(
-                "Groq returned malformed JSON that could not be repaired "
-                f"(line {repaired_error.lineno}, column {repaired_error.colno})."
+                "Groq returned malformed JSON that could not be repaired: "
+                f"{repaired_error.msg} (line {repaired_error.lineno}, "
+                f"column {repaired_error.colno})."
             ) from repaired_error
 
     try:
         payload = GeneratedFilesPayload.model_validate(decoded_content)
     except (ValidationError, TypeError) as exc:
+        if isinstance(exc, ValidationError):
+            details = "; ".join(
+                f"{'.'.join(str(part) for part in error.get('loc', ()))}: {error.get('msg', 'invalid value')}"
+                for error in exc.errors()
+            )
+        else:
+            details = str(exc)
+        logger.warning("Groq project payload validation failed: %s", details)
         raise PlannerResponseError(
-            "Groq returned code that did not match the expected project structure."
+            "Groq returned code that did not match the required project structure: "
+            + details[:700]
         ) from exc
 
     return _validate_generated_files(payload, plan)
