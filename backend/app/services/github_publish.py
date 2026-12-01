@@ -1,0 +1,297 @@
+import re
+from pathlib import Path
+
+import httpx
+
+from app.schemas import normalize_generated_file_path
+from app.services.project_store import get_project_directory
+
+GITHUB_API = "https://api.github.com"
+API_VERSION = "2022-11-28"
+
+DEPLOY_WORKFLOW = """name: Build and deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build website
+        run: npm run build
+      - name: Add SPA route fallback
+        run: cp dist/index.html dist/404.html
+      - name: Upload website artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: \${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+"""
+
+
+class GitHubPublishError(Exception):
+    """Raised when GitHub repository creation or Pages deployment setup fails."""
+
+
+def _api_request(
+    client: httpx.Client,
+    method: str,
+    path: str,
+    *,
+    expected: tuple[int, ...] = (200,),
+    payload: dict | None = None,
+) -> dict:
+    try:
+        response = client.request(
+            method,
+            GITHUB_API + path,
+            json=payload,
+        )
+    except httpx.HTTPError as exc:
+        raise GitHubPublishError(
+            "Could not reach GitHub. Check your internet connection and try again."
+        ) from exc
+
+    try:
+        data = response.json() if response.content else {}
+    except ValueError:
+        data = {}
+
+    if response.status_code not in expected:
+        message = data.get("message") if isinstance(data, dict) else None
+        if response.status_code == 401:
+            message = "GitHub rejected GITHUB_TOKEN. Check that the token is valid and has not expired."
+        elif response.status_code == 403:
+            message = (
+                "GitHub denied this action. Check repository creation, Contents, "
+                "Workflows, Pages and Administration permissions for your token."
+            )
+        elif response.status_code == 404:
+            message = "GitHub could not find the requested resource or your token cannot access it."
+        elif not message:
+            message = f"GitHub API returned HTTP {response.status_code}."
+        raise GitHubPublishError(str(message))
+
+    return data if isinstance(data, dict) else {}
+
+
+def _repository_name(project_name: str, project_id: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", project_name.lower()).strip("-")
+    slug = slug[:72].strip("-") or "genesis-website"
+    return f"{slug}-{project_id[:6]}"
+
+
+def _read_project_source(project_dir: Path) -> list[dict]:
+    entries: list[dict] = []
+    total_bytes = 0
+
+    for file_path in sorted(project_dir.rglob("*")):
+        if file_path.is_symlink() or not file_path.is_file():
+            continue
+
+        relative = file_path.relative_to(project_dir).as_posix()
+        normalized = normalize_generated_file_path(relative)
+        if normalized is None:
+            # Exclude build artifacts, npm caches and files created by local builds.
+            continue
+
+        content = file_path.read_text(encoding="utf-8")
+        total_bytes += len(content.encode("utf-8"))
+        if total_bytes > 180_000:
+            raise GitHubPublishError("The source project is too large to publish.")
+        entries.append(
+            {
+                "path": normalized,
+                "mode": "100644",
+                "type": "blob",
+                "content": content,
+            }
+        )
+
+    if not any(item["path"] == "package.json" for item in entries):
+        raise GitHubPublishError("The generated project is missing package.json.")
+    if not any(item["path"] == "src/App.jsx" for item in entries):
+        raise GitHubPublishError("The generated project is missing src/App.jsx.")
+    if len(entries) > 20:
+        raise GitHubPublishError("The generated project contains too many source files.")
+
+    return entries
+
+
+def publish_project(
+    project_id: str,
+    project_name: str,
+    github_token: str,
+    default_visibility: str = "public",
+) -> dict[str, str]:
+    """Create a GitHub repository, push source, and queue GitHub Pages deployment."""
+    token = github_token.strip()
+    if not token:
+        raise GitHubPublishError(
+            "GitHub publishing is not configured. Add GITHUB_TOKEN to backend/.env and restart the API."
+        )
+
+    try:
+        project_dir = get_project_directory(project_id)
+    except (ValueError, FileNotFoundError) as exc:
+        raise GitHubPublishError("The generated project was not found. Generate it again.") from exc
+
+    if not (project_dir / "dist" / "index.html").is_file():
+        raise GitHubPublishError("Build and preview the website successfully before publishing.")
+
+    source_entries = _read_project_source(project_dir)
+    repo_name = _repository_name(project_name, project_id)
+    is_private = default_visibility.strip().lower() == "private"
+
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": API_VERSION,
+        "User-Agent": "GENESIS-AI-Website-Generator",
+    }
+
+    with httpx.Client(headers=headers, timeout=40.0) as client:
+        user = _api_request(client, "GET", "/user")
+        owner = user.get("login")
+        if not owner:
+            raise GitHubPublishError("GitHub did not return the authenticated account name.")
+
+        repository = _api_request(
+            client,
+            "POST",
+            "/user/repos",
+            expected=(201,),
+            payload={
+                "name": repo_name,
+                "description": f"{project_name} - generated with GENESIS",
+                "private": is_private,
+                "auto_init": False,
+                "has_issues": False,
+                "has_projects": False,
+                "has_wiki": False,
+            },
+        )
+        repo_full_name = repository.get("full_name") or f"{owner}/{repo_name}"
+
+        initial_tree = _api_request(
+            client,
+            "POST",
+            f"/repos/{repo_full_name}/git/trees",
+            expected=(201,),
+            payload={"tree": source_entries},
+        )
+        initial_commit = _api_request(
+            client,
+            "POST",
+            f"/repos/{repo_full_name}/git/commits",
+            expected=(201,),
+            payload={
+                "message": "Add generated website source",
+                "tree": initial_tree["sha"],
+                "parents": [],
+            },
+        )
+        _api_request(
+            client,
+            "POST",
+            f"/repos/{repo_full_name}/git/refs",
+            expected=(201,),
+            payload={
+                "ref": "refs/heads/main",
+                "sha": initial_commit["sha"],
+            },
+        )
+
+        # Configure Pages before adding the workflow so the push that introduces
+        # the workflow can trigger a valid Actions deployment.
+        pages = _api_request(
+            client,
+            "POST",
+            f"/repos/{repo_full_name}/pages",
+            expected=(201,),
+            payload={
+                "build_type": "workflow",
+                "source": {"branch": "main", "path": "/"},
+            },
+        )
+
+        workflow_tree = _api_request(
+            client,
+            "POST",
+            f"/repos/{repo_full_name}/git/trees",
+            expected=(201,),
+            payload={
+                "base_tree": initial_tree["sha"],
+                "tree": [
+                    {
+                        "path": ".github/workflows/deploy.yml",
+                        "mode": "100644",
+                        "type": "blob",
+                        "content": DEPLOY_WORKFLOW,
+                    }
+                ],
+            },
+        )
+        workflow_commit = _api_request(
+            client,
+            "POST",
+            f"/repos/{repo_full_name}/git/commits",
+            expected=(201,),
+            payload={
+                "message": "Add GitHub Pages deployment workflow",
+                "tree": workflow_tree["sha"],
+                "parents": [initial_commit["sha"]],
+            },
+        )
+        _api_request(
+            client,
+            "PATCH",
+            f"/repos/{repo_full_name}/git/refs/heads/main",
+            expected=(200,),
+            payload={"sha": workflow_commit["sha"], "force": False},
+        )
+
+    html_url = repository.get("html_url") or f"https://github.com/{repo_full_name}"
+    pages_url = pages.get("html_url") or f"https://{owner}.github.io/{repo_name}/"
+    return {
+        "status": "queued",
+        "owner": owner,
+        "repository_name": repo_name,
+        "repository_url": html_url,
+        "website_url": pages_url,
+        "actions_url": f"https://github.com/{repo_full_name}/actions",
+        "workflow_path": ".github/workflows/deploy.yml",
+        "commit_sha": workflow_commit["sha"],
+    }
