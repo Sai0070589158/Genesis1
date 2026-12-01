@@ -3,20 +3,9 @@ import shutil
 import uuid
 from pathlib import Path
 
-from app.schemas import GeneratedFile
+from app.schemas import GeneratedFile, normalize_generated_file_path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2] / "generated_projects"
-ALLOWED_PROJECT_FILES = {
-    "package.json",
-    "index.html",
-    "vite.config.js",
-    "src/main.jsx",
-    "src/App.jsx",
-    "src/styles.css",
-    "README.md",
-}
-
-
 def save_generated_project(files: list[GeneratedFile]) -> str:
     """Persist validated generated source under a server-created project ID."""
     project_id = uuid.uuid4().hex[:12]
@@ -25,9 +14,10 @@ def save_generated_project(files: list[GeneratedFile]) -> str:
 
     try:
         for generated_file in files:
-            if generated_file.path not in ALLOWED_PROJECT_FILES:
+            normalized_path = normalize_generated_file_path(generated_file.path)
+            if normalized_path is None:
                 raise ValueError("Generated project contains an unsupported file.")
-            relative = Path(generated_file.path)
+            relative = Path(normalized_path)
             if relative.is_absolute() or ".." in relative.parts:
                 raise ValueError("Unsafe generated file path.")
 
