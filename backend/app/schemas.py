@@ -14,7 +14,7 @@ BASE_GENERATED_FILES = {
     "README.md",
 }
 SOURCE_FILE_PATH_RE = re.compile(
-    r"^src/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9][A-Za-z0-9_.-]*\\.(?:jsx|js|css|json|svg)$"
+    r"^src/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:jsx|js|css|json|svg)$"
 )
 
 
@@ -23,7 +23,7 @@ def normalize_generated_file_path(path: str) -> str | None:
     if not isinstance(path, str):
         return None
 
-    normalized = path.strip().replace("\\\\", "/")
+    normalized = path.strip().replace("\\", "/")
     if normalized in BASE_GENERATED_FILES:
         return normalized
     if len(normalized) > 120 or not SOURCE_FILE_PATH_RE.fullmatch(normalized):
