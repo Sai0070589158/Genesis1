@@ -1,3 +1,4 @@
+import base64
 import os
 import re
 import stat
@@ -74,7 +75,8 @@ def _api_request(
     *,
     expected: tuple[int, ...] = (200,),
     payload: dict | None = None,
-) -> dict:
+    return_status: bool = False,
+) -> dict | tuple[dict, int]:
     try:
         response = client.request(
             method,
@@ -149,7 +151,8 @@ def _api_request(
             message = f"GitHub API returned HTTP {response.status_code}."
         raise GitHubPublishError(str(message))
 
-    return data if isinstance(data, dict) else {}
+    result = data if isinstance(data, dict) else {}
+    return (result, response.status_code) if return_status else result
 
 
 def _repository_name(project_name: str, project_id: str) -> str:
@@ -318,7 +321,7 @@ def publish_project(
                     "name": repo_name,
                     "description": expected_description,
                     "private": is_private,
-                    "auto_init": False,
+                    "auto_init": True,
                     "has_issues": False,
                     "has_projects": False,
                     "has_wiki": False,
@@ -326,17 +329,60 @@ def publish_project(
             )
             repo_full_name = repository.get("full_name") or repo_full_name
 
-        # Resume from the current main branch when a previous publish attempt
-        # already pushed part of the project. An empty repo returns 404 here.
-        main_ref = _api_request(
+        branch_name = repository.get("default_branch") or "main"
+
+        # GitHub returns HTTP 409 from Git Database endpoints when a repository
+        # has no commits. Initialize it through the Contents API as GitHub documents.
+        main_ref, ref_status = _api_request(
             client,
             "GET",
-            f"/repos/{repo_full_name}/git/ref/heads/main",
-            expected=(200, 404),
+            f"/repos/{repo_full_name}/git/ref/heads/{branch_name}",
+            expected=(200, 404, 409),
+            return_status=True,
         )
         parent_commit_sha = None
         base_tree_sha = None
-        if isinstance(main_ref.get("object"), dict):
+
+        if ref_status == 409:
+            starter_readme = (
+                f"# {project_name}\n\n"
+                "This repository was initialized by GENESIS so the generated "
+                "website source can be published.\n"
+            )
+            bootstrap = _api_request(
+                client,
+                "PUT",
+                f"/repos/{repo_full_name}/contents/README.md",
+                expected=(201,),
+                payload={
+                    "message": "Initialize repository for GENESIS publishing",
+                    "content": base64.b64encode(
+                        starter_readme.encode("utf-8")
+                    ).decode("ascii"),
+                },
+            )
+            parent_commit_sha = bootstrap.get("commit", {}).get("sha")
+            if not parent_commit_sha:
+                raise GitHubPublishError(
+                    "GitHub initialized the repository but did not return its first commit."
+                )
+            refreshed_repository = _api_request(
+                client,
+                "GET",
+                f"/repos/{repo_full_name}",
+            )
+            branch_name = refreshed_repository.get("default_branch") or branch_name
+            current_commit = _api_request(
+                client,
+                "GET",
+                f"/repos/{repo_full_name}/git/commits/{parent_commit_sha}",
+            )
+            base_tree_sha = current_commit.get("tree", {}).get("sha")
+            if not base_tree_sha:
+                raise GitHubPublishError(
+                    "GitHub initialized the repository but did not return its root tree."
+                )
+        elif ref_status == 200 and isinstance(main_ref.get("object"), dict):
             parent_commit_sha = main_ref["object"].get("sha")
             if parent_commit_sha:
                 current_commit = _api_request(
@@ -372,7 +418,7 @@ def publish_project(
             _api_request(
                 client,
                 "PATCH",
-                f"/repos/{repo_full_name}/git/refs/heads/main",
+                f"/repos/{repo_full_name}/git/refs/heads/{branch_name}",
                 expected=(200,),
                 payload={"sha": source_commit["sha"], "force": False},
             )
@@ -383,7 +429,7 @@ def publish_project(
                 f"/repos/{repo_full_name}/git/refs",
                 expected=(201,),
                 payload={
-                    "ref": "refs/heads/main",
+                    "ref": f"refs/heads/{branch_name}",
                     "sha": source_commit["sha"],
                 },
             )
@@ -403,7 +449,7 @@ def publish_project(
                 expected=(201,),
                 payload={
                     "build_type": "workflow",
-                    "source": {"branch": "main", "path": "/"},
+                    "source": {"branch": branch_name, "path": "/"},
                 },
             )
 
@@ -419,7 +465,9 @@ def publish_project(
                         "path": ".github/workflows/deploy.yml",
                         "mode": "100644",
                         "type": "blob",
-                        "content": DEPLOY_WORKFLOW,
+                        "content": DEPLOY_WORKFLOW.replace(
+                    "branches: [main]", f"branches: [{branch_name}]"
+                ),
                     }
                 ],
             },
@@ -438,7 +486,7 @@ def publish_project(
         _api_request(
             client,
             "PATCH",
-            f"/repos/{repo_full_name}/git/refs/heads/main",
+            f"/repos/{repo_full_name}/git/refs/heads/{branch_name}",
             expected=(200,),
             payload={"sha": workflow_commit["sha"], "force": False},
         )
