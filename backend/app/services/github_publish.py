@@ -110,12 +110,24 @@ def _api_request(
                     "Pages: write AND Administration: write are both required "
                     "to create a GitHub Pages site."
                 )
-            elif path.endswith("/git/trees") or path.endswith("/git/commits"):
-                required = "Contents: write is required to upload the generated source."
+            elif path.endswith("/git/trees"):
+                workflow_tree = any(
+                    str(item.get("path", "")).startswith(".github/workflows/")
+                    for item in (payload or {}).get("tree", [])
+                    if isinstance(item, dict)
+                )
+                required = (
+                    "Contents: write AND Workflows: write are required to add "
+                    "the GitHub Actions workflow."
+                    if workflow_tree
+                    else "Contents: write is required to upload the generated source."
+                )
+            elif path.endswith("/git/commits"):
+                required = "Contents: write is required to create a source commit."
             elif "/git/refs/" in path or path.endswith("/git/refs"):
                 required = (
                     "Contents: write is required; Workflows: write is also needed "
-                    "for the deployment workflow."
+                    "to update the ref after adding a workflow file."
                 )
             else:
                 required = (
