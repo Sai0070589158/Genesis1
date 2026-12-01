@@ -58,11 +58,11 @@ class GitHubPublishTests(unittest.TestCase):
 
                 if method == "GET" and path == "/user":
                     return httpx.Response(200, json={"login": "testuser"})
-                if method == "GET" and path == "/repos/testuser/azure-bay-retreat-abc123":
+                if method == "GET" and path == "/repos/testuser/azure-bay-retreat-d6d459":
                     return httpx.Response(
                         200,
                         json={
-                            "full_name": "testuser/azure-bay-retreat-abc123",
+                            "full_name": "testuser/azure-bay-retreat-d6d459",
                             "description": "Azure Bay Retreat - generated with GENESIS",
                             "size": 0,
                             "default_branch": "main",
@@ -89,8 +89,8 @@ class GitHubPublishTests(unittest.TestCase):
                     return httpx.Response(
                         201,
                         json={
-                            "full_name": "testuser/azure-bay-retreat-abc123",
-                            "html_url": "https://github.com/testuser/azure-bay-retreat-abc123",
+                            "full_name": "testuser/azure-bay-retreat-d6d459",
+                            "html_url": "https://github.com/testuser/azure-bay-retreat-d6d459",
                         },
                     )
                 if method == "POST" and path.endswith("/git/trees"):
@@ -117,7 +117,7 @@ class GitHubPublishTests(unittest.TestCase):
                     self.assertEqual(payload["build_type"], "workflow")
                     return httpx.Response(
                         201,
-                        json={"html_url": "https://testuser.github.io/azure-bay-retreat-abc123/"},
+                        json={"html_url": "https://testuser.github.io/azure-bay-retreat-d6d459/"},
                     )
                 if method == "PATCH" and path.endswith("/git/refs/heads/main"):
                     return httpx.Response(200, json={"ref": "refs/heads/main"})
