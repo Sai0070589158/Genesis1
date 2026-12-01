@@ -26,6 +26,52 @@ from app.schemas import (
 logger = logging.getLogger(__name__)
 
 
+def repair_unescaped_json_content_quotes(content: str) -> str:
+    """Escape raw double quotes inside generated file contents.
+
+    Generated React code often contains JSX attributes and JavaScript strings.
+    If Groq forgets to escape those quotes for the outer JSON document, this
+    scanner repairs them while recognizing a file-content terminator only at
+    the end of a file object in the files array.
+    """
+    start_pattern = re.compile(r'"content"\s*:\s*"')
+    file_end_pattern = re.compile(
+        r'\s*\}\s*(?:,\s*\{\s*"path"\s*:|\]\s*\}\s*$)',
+        re.DOTALL,
+    )
+    repaired = list(content)
+    search_from = 0
+
+    while True:
+        start = start_pattern.search(content, search_from)
+        if not start:
+            break
+
+        value_start = start.end()
+        index = value_start
+        while index < len(content):
+            char = content[index]
+
+            if char == "\\":
+                index += 2
+                continue
+
+            if char == '"':
+                # A real "content" value ends immediately before its file
+                # object's closing brace and the next file or files-array end.
+                if file_end_pattern.match(content, index + 1):
+                    search_from = index + 1
+                    break
+                repaired[index] = r'\"'
+
+            index += 1
+        else:
+            # No reliable file boundary: leave the remaining text untouched.
+            break
+
+    return "".join(repaired)
+
+
 def repair_invalid_json_single_quote_escapes(content: str) -> str:
     """Repair invalid JSON escapes such as \\' without changing valid backslashes.
 
@@ -260,8 +306,7 @@ You are GENESIS, an expert React website generator. Return exactly one valid JSO
 
 OUTPUT RULES:
 - Always return the six required root files shown in the JSON example. README.md is optional.
-- Add useful React modules under src/ (such as src/pages/, src/components/, src/data/ or src/utils/) when they improve clarity. Only use .jsx, .js, .css, .json or .svg files there.
-- Keep the complete project to 20 files or fewer. Do not create files that are not imported or used.
+- Prefer the six required root files only. Keep total output to 8 files or fewer; do not add README or separate modules unless absolutely essential. Keep pages and reusable components concise within App.jsx to conserve tokens.
 - JSON must parse with Python json.loads(). Escape double quotes, backslashes and newlines correctly. Never write \\' in JSON.
 - Do not omit a required root file or add files outside the allowed root files and src/ modules.
 
@@ -617,7 +662,7 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                     "role": "user",
                     "content": (
                         "Generate a complete, concise React + Vite site from this brief and approved plan.\n"
-                        "Keep the project compact and within 20 files; create supporting src modules only when useful. Prioritize working routes, polished responsive design, "
+                        "Return the six required files only unless a separate module is essential. Keep the code concise to fit the response budget. Prioritize working routes, polished responsive design, "
                         "accurate page content and relevant images. Return strict valid JSON.\n\n"
                         "BRIEF:\n"
                         f"{prompt[:1600]}\n\n"
@@ -693,7 +738,8 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
     try:
         decoded_content = json.loads(content)
     except json.JSONDecodeError as initial_error:
-        repaired_content = repair_invalid_json_single_quote_escapes(content)
+        repaired_content = repair_unescaped_json_content_quotes(content)
+        repaired_content = repair_invalid_json_single_quote_escapes(repaired_content)
         repaired_content = repair_other_invalid_json_escapes(repaired_content)
         try:
             decoded_content = json.loads(repaired_content)
@@ -704,11 +750,17 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                 initial_error.colno,
             )
         except json.JSONDecodeError as repaired_error:
-            raise PlannerResponseError(
+            message = (
                 "Groq returned malformed JSON that could not be repaired: "
                 f"{repaired_error.msg} (line {repaired_error.lineno}, "
                 f"column {repaired_error.colno})."
-            ) from repaired_error
+            )
+            if "Unterminated string" in repaired_error.msg:
+                message += (
+                    " The response may have been cut off or contain an unescaped "
+                    "quote. Retry with a shorter brief; the incomplete project was not saved."
+                )
+            raise PlannerResponseError(message) from repaired_error
 
     try:
         payload = GeneratedFilesPayload.model_validate(decoded_content)
