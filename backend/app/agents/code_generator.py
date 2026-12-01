@@ -405,14 +405,14 @@ def create_react_project(prompt: str, plan: WebsitePlan) -> list[GeneratedFile]:
                 {
                     "role": "user",
                     "content": (
-                        "Generate a complete, concise React + Vite site from this brief and approved plan.\\n"
+                        "Generate a complete, concise React + Vite site from this brief and approved plan.\n"
                         "Keep all seven files compact; prioritize working routes, polished responsive design, "
-                        "accurate page content and relevant images. Return strict valid JSON.\\n\\n"
-                        "BRIEF:\\n"
-                        f"{prompt[:2500]}\\n\\n"
-                        "PLAN:\\n"
+                        "accurate page content and relevant images. Return strict valid JSON.\n\n"
+                        "BRIEF:\n"
+                        f"{prompt[:2500]}\n\n"
+                        "PLAN:\n"
                         f"{plan_json}"
-                    ),,
+                    ),
                 },
             ],
             temperature=0.2,
