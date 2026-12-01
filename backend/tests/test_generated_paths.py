@@ -36,7 +36,7 @@ class GeneratedProjectPathTests(unittest.TestCase):
 
     def test_normalizes_windows_separators(self):
         self.assertEqual(
-            normalize_generated_file_path(r"src\\pages\\About.jsx"),
+            normalize_generated_file_path(r"src\pages\About.jsx"),
             "src/pages/About.jsx",
         )
 
