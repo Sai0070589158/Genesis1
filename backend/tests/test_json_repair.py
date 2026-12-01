@@ -4,6 +4,7 @@ import unittest
 from app.agents.code_generator import (
     repair_invalid_json_single_quote_escapes,
     repair_other_invalid_json_escapes,
+    repair_unescaped_json_content_quotes,
 )
 
 
@@ -85,6 +86,44 @@ class InvalidJsonEscapeRepairTests(unittest.TestCase):
 
         self.assertEqual(repaired, raw)
         self.assertEqual(json.loads(repaired)["content"], "❤")
+
+
+class UnescapedJsonContentQuoteTests(unittest.TestCase):
+    def test_escapes_quotes_in_jsx_attributes_and_javascript_strings(self):
+        raw = r'''{"files":[{"path":"src/App.jsx","content":"const title = "Azure Bay";\nexport default <button aria-label="Book now">Go</button>;"}]}'''
+
+        repaired = repair_unescaped_json_content_quotes(raw)
+        decoded = json.loads(repaired)
+
+        self.assertEqual(
+            decoded["files"][0]["content"],
+            'const title = "Azure Bay";\nexport default <button aria-label="Book now">Go</button>;',
+        )
+
+    def test_does_not_treat_nested_object_literal_as_file_boundary(self):
+        raw = r'''{"files":[{"path":"src/App.jsx","content":"const room = {"name": "Garden Villa"}, next = {name: "Suite"};","extra":"ignored"}]}'''
+
+        repaired = repair_unescaped_json_content_quotes(raw)
+        decoded = json.loads(repaired)
+
+        self.assertEqual(
+            decoded["files"][0]["content"],
+            'const room = {"name": "Garden Villa"}, next = {name: "Suite"};',
+        )
+
+    def test_repairs_multiple_file_contents(self):
+        raw = r'''{"files":[{"path":"src/App.jsx","content":"const title = "Retreat";"},{"path":"src/styles.css","content":".hero { font-family: "Inter"; }"}]}'''
+
+        repaired = repair_unescaped_json_content_quotes(raw)
+        decoded = json.loads(repaired)
+
+        self.assertEqual(decoded["files"][0]["content"], 'const title = "Retreat";')
+        self.assertEqual(decoded["files"][1]["content"], '.hero { font-family: "Inter"; }')
+
+    def test_leaves_already_valid_json_unchanged(self):
+        raw = r'''{"files":[{"path":"src/App.jsx","content":"const title = \\"Retreat\\";"}]}'''
+        self.assertEqual(repair_unescaped_json_content_quotes(raw), raw)
+        self.assertEqual(json.loads(raw)["files"][0]["content"], 'const title = "Retreat";')
 
 
 if __name__ == "__main__":
