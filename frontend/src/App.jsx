@@ -858,6 +858,9 @@ export default function App() {
 
     setBuildStatus("loading");
     setBuildError("");
+    setPublishStatus("idle");
+    setPublishError("");
+    setPublishedProject(null);
 
     try {
       const response = await fetch(
