@@ -45,7 +45,7 @@ class GitHubPublishTests(unittest.TestCase):
         self.assertNotIn("dist/index.html", paths)
         self.assertNotIn("node_modules/ignored.js", paths)
 
-    def test_publish_creates_repo_pushes_source_and_adds_pages_workflow(self):
+    def test_publish_resumes_empty_repo_and_adds_pages_workflow(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.make_project(root)
@@ -91,7 +91,7 @@ class GitHubPublishTests(unittest.TestCase):
                     return httpx.Response(201, json={"sha": "tree-source"})
                 if method == "POST" and path.endswith("/git/commits"):
                     payload = json.loads(request.content.decode("utf-8"))
-                    if payload["message"] == "Add generated website source":
+                    if payload["message"] == "Add or update generated website source":
                         return httpx.Response(201, json={"sha": "commit-source"})
                     self.assertEqual(payload["parents"], ["commit-source"])
                     return httpx.Response(201, json={"sha": "commit-workflow"})
