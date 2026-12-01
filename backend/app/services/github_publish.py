@@ -94,14 +94,45 @@ def _api_request(
     if response.status_code not in expected:
         message = data.get("message") if isinstance(data, dict) else None
         if response.status_code == 401:
-            message = "GitHub rejected GITHUB_TOKEN. Check that the token is valid and has not expired."
-        elif response.status_code == 403:
             message = (
-                "GitHub denied this action. Check repository creation, Contents, "
-                "Workflows, Pages and Administration permissions for your token."
+                "GitHub rejected GITHUB_TOKEN. Check that the token is valid, "
+                "has not expired, and belongs to the selected resource owner."
             )
+        elif response.status_code == 403:
+            api_message = message or "GitHub denied the requested operation."
+            accepted_permissions = response.headers.get(
+                "X-Accepted-GitHub-Permissions", ""
+            )
+            if method == "POST" and path == "/user/repos":
+                required = "Repository creation: write (or Administration: write)."
+            elif path.endswith("/pages"):
+                required = (
+                    "Pages: write AND Administration: write are both required "
+                    "to create a GitHub Pages site."
+                )
+            elif path.endswith("/git/trees") or path.endswith("/git/commits"):
+                required = "Contents: write is required to upload the generated source."
+            elif "/git/refs/" in path or path.endswith("/git/refs"):
+                required = (
+                    "Contents: write is required; Workflows: write is also needed "
+                    "for the deployment workflow."
+                )
+            else:
+                required = (
+                    "Check Repository creation, Contents, Workflows, Pages and "
+                    "Administration permissions for this publishing operation."
+                )
+            message = (
+                f"GitHub denied {method} {path} (HTTP 403): {api_message} "
+                f"Required permission: {required}"
+            )
+            if accepted_permissions:
+                message += f" GitHub accepted permissions: {accepted_permissions}."
         elif response.status_code == 404:
-            message = "GitHub could not find the requested resource or your token cannot access it."
+            message = (
+                "GitHub could not find the requested resource or your token cannot "
+                "access it. Check the resource owner and repository access scope."
+            )
         elif not message:
             message = f"GitHub API returned HTTP {response.status_code}."
         raise GitHubPublishError(str(message))
