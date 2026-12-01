@@ -36,7 +36,7 @@ jobs:
         with:
           node-version: 22
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Build website
@@ -44,7 +44,7 @@ jobs:
       - name: Add SPA route fallback
         run: cp dist/index.html dist/404.html
       - name: Upload website artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
@@ -57,7 +57,7 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 """
 
 
