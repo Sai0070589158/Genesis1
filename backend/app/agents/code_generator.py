@@ -218,10 +218,10 @@ HOSPITALITY_SITE_RE = re.compile(
     re.IGNORECASE,
 )
 HOSPITALITY_SUBJECT_PATTERNS = {
-    "suite": re.compile(r"\\b(?:room|suite|bedroom|guest room|guestroom)\\b", re.IGNORECASE),
-    "villa": re.compile(r"\\b(?:villa|bungalow|cottage|cabin)\\b", re.IGNORECASE),
-    "pool": re.compile(r"\\b(?:pool|beach|spa|wellness|terrace|garden)\\b", re.IGNORECASE),
-    "dining": re.compile(r"\\b(?:restaurant|dining|food|breakfast|menu|bar|cuisine)\\b", re.IGNORECASE),
+    "suite": re.compile(r"\b(?:room|suite|bedroom|guest room|guestroom)\\b", re.IGNORECASE),
+    "villa": re.compile(r"\b(?:villa|bungalow|cottage|cabin)\\b", re.IGNORECASE),
+    "pool": re.compile(r"\b(?:pool|beach|spa|wellness|terrace|garden)\\b", re.IGNORECASE),
+    "dining": re.compile(r"\b(?:restaurant|dining|food|breakfast|menu|bar|cuisine)\\b", re.IGNORECASE),
 }
 HOSPITALITY_IMAGE_URLS = {
     "suite": "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b",
