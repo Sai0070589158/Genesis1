@@ -313,9 +313,10 @@ def _validate_image_context(files: list[GeneratedFile], plan: WebsitePlan) -> No
                     )
 
                 required_term = dish_assets[asset_id]
-                nearby_content = generated_file.content[
-                    max(0, match.start() - 500):min(len(generated_file.content), match.end() + 500)
-                ].lower()
+                nearby_content = (
+                    generated_file.content[max(0, match.start() - 500):match.start()]
+                    + generated_file.content[match.end():min(len(generated_file.content), match.end() + 500)]
+                ).lower()
                 if required_term not in nearby_content:
                     raise PlannerResponseError(
                         f"The {required_term} photograph is not associated with a "
