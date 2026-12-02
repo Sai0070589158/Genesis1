@@ -529,12 +529,17 @@ function GenerationWorkspace({
   generatedProject, generationStatus, generationError,
   buildStatus, buildError, publishStatus, publishError, publishedProject,
   onEditBrief, onRetryPlanning, onGenerateCode, onRetryGeneration,
-  onBuildProject, onRetryBuild, onPublishProject
+  onBuildProject, onRetryBuild, onPublishProject, onSaveProjectFile
 }) {
   const [activeTab, setActiveTab] = useState("preview");
   const [activeFilePath, setActiveFilePath] = useState("src/App.jsx");
   const [copied, setCopied] = useState(false);
   const [copiedFile, setCopiedFile] = useState(false);
+  const [isEditingFile, setIsEditingFile] = useState(false);
+  const [editedFileContent, setEditedFileContent] = useState("");
+  const [savingFile, setSavingFile] = useState(false);
+  const [fileSaveError, setFileSaveError] = useState("");
+  const [fileSaveNotice, setFileSaveNotice] = useState("");
 
   useEffect(() => {
     if (generatedProject && generatedProject.files && generatedProject.files.length) {
@@ -551,6 +556,30 @@ function GenerationWorkspace({
   const activeFile = generatedProject && generatedProject.files
     ? (generatedProject.files.find((file) => file.path === activeFilePath) || generatedProject.files[0])
     : null;
+
+  useEffect(() => {
+    setIsEditingFile(false);
+    setEditedFileContent(activeFile?.content || "");
+    setFileSaveError("");
+    setFileSaveNotice("");
+  }, [activeFile?.path, activeFile?.content]);
+
+  async function saveActiveFile() {
+    if (!activeFile || !onSaveProjectFile) return;
+    setSavingFile(true);
+    setFileSaveError("");
+    setFileSaveNotice("");
+    try {
+      const saved = await onSaveProjectFile(activeFile.path, editedFileContent);
+      if (!saved) throw new Error("The source file could not be saved.");
+      setIsEditingFile(false);
+      setFileSaveNotice("Saved locally. Rebuild the website to refresh the preview.");
+    } catch (error) {
+      setFileSaveError(error instanceof Error ? error.message : "The source file could not be saved.");
+    } finally {
+      setSavingFile(false);
+    }
+  }
 
   async function copyActiveFile() {
     if (!activeFile) return;
@@ -760,14 +789,45 @@ function GenerationWorkspace({
                 <div className="generated-file-tree">
                   <div className="generated-tree-heading"><FolderOpen size={13} /> {generatedProject.project_name}</div>
                   {generatedProject.files.map((file) => (
-                    <button key={file.path} className={activeFile?.path === file.path ? "generated-file active" : "generated-file"} onClick={() => setActiveFilePath(file.path)}>
+                    <button key={file.path} className={activeFile?.path === file.path ? "generated-file active" : "generated-file"} onClick={() => setActiveFilePath(file.path)} disabled={isEditingFile}>
                       <FileCode2 size={13} /><span>{file.path}</span>
                     </button>
                   ))}
                 </div>
                 <div className="generated-code-viewer">
-                  <div className="generated-code-toolbar"><span><Code2 size={13} /> {activeFile?.path || "Select a file"}</span><button onClick={copyActiveFile} disabled={!activeFile}>{copiedFile ? <Check size={13} /> : <Copy size={13} />}{copiedFile ? "Copied" : "Copy file"}</button></div>
-                  <pre><code>{activeFile?.content || "Select a generated file to inspect its source."}</code></pre>
+                  <div className="generated-code-toolbar">
+                    <span><Code2 size={13} /> {activeFile?.path || "Select a file"}</span>
+                    <div className="generated-code-actions">
+                      {isEditingFile ? (
+                        <>
+                          <button onClick={() => { setIsEditingFile(false); setEditedFileContent(activeFile?.content || ""); setFileSaveError(""); }} disabled={savingFile}>Cancel</button>
+                          <button onClick={() => void saveActiveFile()} disabled={savingFile || editedFileContent === activeFile?.content}>
+                            {savingFile ? "Saving…" : "Save changes"}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button onClick={() => { setIsEditingFile(true); setEditedFileContent(activeFile?.content || ""); setFileSaveError(""); setFileSaveNotice(""); }} disabled={!activeFile?.path.startsWith("src/")}>Edit file</button>
+                          <button onClick={copyActiveFile} disabled={!activeFile}>{copiedFile ? <Check size={13} /> : <Copy size={13} />}{copiedFile ? "Copied" : "Copy file"}</button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {isEditingFile ? (
+                    <textarea
+                      className="generated-code-editor"
+                      aria-label={"Edit " + (activeFile?.path || "source file")}
+                      spellCheck={false}
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      value={editedFileContent}
+                      onChange={(event) => setEditedFileContent(event.target.value)}
+                    />
+                  ) : (
+                    <pre><code>{activeFile?.content || "Select a generated file to inspect its source."}</code></pre>
+                  )}
+                  {fileSaveError && <p className="generated-code-feedback error">{fileSaveError}</p>}
+                  {fileSaveNotice && <p className="generated-code-feedback success">{fileSaveNotice}</p>}
                 </div>
               </div>
             ) : (
@@ -1059,6 +1119,37 @@ export default function App() {
     }
   }
 
+  async function saveProjectFile(filePath, fileContent) {
+    if (!generatedProject?.project_id) return false;
+    try {
+      const response = await fetch(
+        API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/file",
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ file_path: filePath, content: fileContent })
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "The source file could not be saved.");
+      setGeneratedProject((current) => current ? ({
+        ...current,
+        files: current.files.map((file) => file.path === data.file_path
+          ? { ...file, content: fileContent }
+          : file)
+      }) : current);
+      setBuildStatus("idle");
+      setBuildError("");
+      setPublishStatus("idle");
+      setPublishError("");
+      setPublishedProject(null);
+      await requestProjects();
+      return true;
+    } catch (error) {
+      throw new Error(error instanceof Error ? error.message : "The source file could not be saved.");
+    }
+  }
+
   async function requestProjectPublish() {
     if (!generatedProject?.project_id || buildStatus !== "success") {
       setPublishError("Build and preview the generated website before publishing.");
@@ -1226,6 +1317,7 @@ export default function App() {
                 onRetryPlanning={requestWebsitePlan}
                 onGenerateCode={requestWebsiteCode}
                 onRetryGeneration={requestWebsiteCode}
+                onSaveProjectFile={saveProjectFile}
               />
             : <CreateView prompt={prompt} setPrompt={setPrompt} onChooseTemplate={chooseTemplate} notice={notice} onGenerate={handleGenerate} />)}
           {activeView === "templates" && <TemplatesView onChooseTemplate={chooseTemplate} />}
