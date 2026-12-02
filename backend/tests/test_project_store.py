@@ -132,6 +132,66 @@ class ProjectStoreTests(unittest.TestCase):
         self.assertEqual(project["activity"][0]["message"], "GitHub Pages deployment queued")
         self.assertTrue(project["activity"][1]["event_type"] == "created")
 
+    def test_update_source_file_persists_content_invalidates_preview_and_records_history(self):
+        project_id = project_store.save_generated_project(
+            self.files, "Editable site", "A site.", self.plan
+        )
+        project_dir = project_store.get_project_directory(project_id)
+        dist_dir = project_dir / "dist"
+        dist_dir.mkdir()
+        (dist_dir / "index.html").write_text("<html></html>", encoding="utf-8")
+
+        result = project_store.update_generated_project_file(
+            project_id,
+            "src/App.jsx",
+            "export default function App() { return <h1>Updated</h1>; }",
+        )
+        reopened = project_store.get_generated_project(project_id)
+
+        updated_file = next(item for item in reopened["files"] if item.path == "src/App.jsx")
+        self.assertIn("Updated", updated_file.content)
+        self.assertFalse(result["build_ready"])
+        self.assertFalse((dist_dir / "index.html").exists())
+        self.assertEqual(reopened["activity"][0]["event_type"], "file_updated")
+        self.assertEqual(reopened["activity"][0]["message"], "Updated src/App.jsx")
+
+    def test_source_editor_rejects_package_and_unsafe_paths(self):
+        project_id = project_store.save_generated_project(
+            self.files, "Editable site", "A site.", self.plan
+        )
+
+        for path in ("package.json", "../outside.jsx", "src/missing.jsx"):
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):
+                    project_store.update_generated_project_file(project_id, path, "changed")
+
+    def test_source_editor_rejects_excessive_file_and_project_sizes(self):
+        project_id = project_store.save_generated_project(
+            self.files, "Editable site", "A site.", self.plan
+        )
+        with self.assertRaises(ValueError):
+            project_store.update_generated_project_file(project_id, "src/App.jsx", "x" * 50_001)
+
+    def test_editing_marks_an_existing_published_site_as_outdated(self):
+        project_id = project_store.save_generated_project(
+            self.files, "Published site", "A site.", self.plan
+        )
+        project_store.set_project_published(project_id, {
+            "repository_url": "https://github.com/example/site",
+            "website_url": "https://example.github.io/site/",
+        })
+
+        project_store.update_generated_project_file(
+            project_id, "src/styles.css", "body { color: navy; }"
+        )
+        self.assertTrue(project_store.get_generated_project(project_id)["published_outdated"])
+
+        project_store.set_project_published(project_id, {
+            "repository_url": "https://github.com/example/site",
+            "website_url": "https://example.github.io/site/",
+        })
+        self.assertFalse(project_store.get_generated_project(project_id)["published_outdated"])
+
     def test_delete_project_removes_its_directory(self):
         project_id = project_store.save_generated_project(
             self.files, "A project", "A site.", self.plan
