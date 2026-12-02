@@ -95,7 +95,7 @@ def migrate(owner_id: str, apply: bool) -> int:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as handle:
                     json.dump(metadata, handle, ensure_ascii=False, indent=2)
-                    handle.write("\\n")
+                    handle.write("\n")
                 os.replace(temporary_name, target)
             finally:
                 if os.path.exists(temporary_name):
