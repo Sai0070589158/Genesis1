@@ -676,9 +676,9 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #9
   font-size:10px;line-height:1.6;
 }
 .projects-error svg{flex:none;margin-top:1px}
-.saved-project-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-bottom:30px}
+.saved-project-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:13px;margin-bottom:30px}
 .saved-project-card{
-  min-width:0;padding:15px;border:1px solid #30465e;border-radius:11px;
+  align-self:start;min-width:0;width:100%;padding:15px;border:1px solid #30465e;border-radius:11px;
   background:linear-gradient(145deg,#172638,#111c29);box-shadow:0 10px 25px rgba(0,0,0,.12);
   transition:border-color .18s,transform .18s,box-shadow .18s;
 }
