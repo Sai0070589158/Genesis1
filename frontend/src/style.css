@@ -822,3 +822,33 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #9
 .design-editor-footer .workspace-code-cta{flex:none;margin:0}
 @media(max-width:800px){.design-color-grid{grid-template-columns:1fr}}
 @media(max-width:650px){.workspace-design-panel{padding:12px}.design-panel-heading h3{font-size:17px}.design-editor-footer{align-items:stretch;flex-direction:column}.design-editor-footer .workspace-code-cta{width:100%}}
+
+
+/* No-token website text editor */
+.workspace-text-panel{
+  min-height:440px;margin-top:13px;padding:17px;border:1px solid #30465f;
+  border-radius:10px;background:linear-gradient(145deg,#142234,#0f1b29);
+}
+.text-replace-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.text-replace-form label{display:flex;min-width:0;flex-direction:column;gap:7px}
+.text-replace-form label>span{color:#bfd0e1;font-size:9px;font-weight:700}
+.text-replace-form input{
+  width:100%;min-width:0;padding:11px 12px;border:1px solid #3a526b;border-radius:7px;
+  outline:none;background:#0c1724;color:#e1edf8;font:10px 'DM Sans',sans-serif;
+}
+.text-replace-form input::placeholder{color:#6f849b}
+.text-replace-form input:focus{border-color:#86afd9;box-shadow:0 0 0 2px #75a7dc20}
+.text-match-summary{
+  min-height:90px;margin-top:15px;padding:12px;border:1px solid #2e455d;border-radius:8px;
+  background:#101c29;color:#91a7be;font-size:9px;line-height:1.6;
+}
+.text-match-summary>strong{display:block;margin-bottom:8px;color:#a9dfc0;font-size:10px}
+.text-match-summary ul{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.text-match-summary li{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.text-match-summary code,.text-replace-footer code{color:#bdd2e8;font:8px 'DM Mono',monospace}
+.text-match-summary li span{min-width:20px;padding:2px 5px;border:1px solid #3b546d;border-radius:5px;background:#1b2d41;color:#d2e5f8;text-align:center;font:8px 'DM Mono',monospace}
+.text-replace-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding-top:13px;border-top:1px solid #30465e}
+.text-replace-footer>span{max-width:560px;color:#8198b0;font-size:8px;line-height:1.7}
+.text-replace-footer .workspace-code-cta{flex:none;margin:0}
+@media(max-width:800px){.text-replace-form{grid-template-columns:1fr}}
+@media(max-width:650px){.workspace-text-panel{padding:12px}.text-replace-footer{align-items:stretch;flex-direction:column}.text-replace-footer .workspace-code-cta{width:100%}}
