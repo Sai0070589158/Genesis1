@@ -1,5 +1,10 @@
 import asyncio
+import base64
+import hashlib
+import hmac
+import json
 import logging
+import time
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -458,13 +463,99 @@ def _serve_preview_file(project_id: str, asset_path: str = ""):
     return FileResponse(target, headers=headers)
 
 
+def _preview_cookie_name() -> str:
+    return "genesis_preview"
+
+
+def _sign_preview_payload(payload: dict) -> str:
+    secret = settings.preview_token_secret.strip()
+    if len(secret) < 32:
+        raise HTTPException(
+            status_code=503,
+            detail="Preview authorization is not configured. Set PREVIEW_TOKEN_SECRET in backend/.env.",
+        )
+    encoded = base64.urlsafe_b64encode(
+        json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    ).rstrip(b"=").decode("ascii")
+    signature = hmac.new(secret.encode("utf-8"), encoded.encode("ascii"), hashlib.sha256).digest()
+    signature_text = base64.urlsafe_b64encode(signature).rstrip(b"=").decode("ascii")
+    return encoded + "." + signature_text
+
+
+def _verify_preview_token(token: str, project_id: str) -> bool:
+    secret = settings.preview_token_secret.strip()
+    if len(secret) < 32 or not token or len(token) > 2048:
+        return False
+    try:
+        encoded, signature_text = token.split(".", 1)
+        expected = hmac.new(secret.encode("utf-8"), encoded.encode("ascii"), hashlib.sha256).digest()
+        supplied = base64.urlsafe_b64decode(signature_text + "=" * (-len(signature_text) % 4))
+        if not hmac.compare_digest(expected, supplied):
+            return False
+        payload_bytes = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+        payload = json.loads(payload_bytes.decode("utf-8"))
+        return (
+            payload.get("project_id") == project_id
+            and isinstance(payload.get("owner_id"), str)
+            and bool(payload.get("owner_id"))
+            and isinstance(payload.get("expires_at"), int)
+            and payload["expires_at"] >= int(time.time())
+        )
+    except (ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError):
+        return False
+
+
+@app.post("/api/projects/{project_id}/preview-token")
+async def create_preview_token(
+    project_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    """Issue a short-lived token for an owned project's iframe preview."""
+    try:
+        await asyncio.to_thread(assert_project_owner, project_id, current_user["id"])
+    except (ValueError, ProjectNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail="The selected project was not found.") from exc
+
+    token = _sign_preview_payload({
+        "project_id": project_id,
+        "owner_id": current_user["id"],
+        "expires_at": int(time.time()) + 300,
+    })
+    return {"token": token, "expires_in": 300}
+
+
 @app.get("/api/projects/{project_id}/preview/")
-async def preview_project(project_id: str):
-    """Serve the production build as a sandbox-friendly static preview."""
+async def preview_project(project_id: str, request, token: str = ""):
+    """Exchange a short-lived URL token for a scoped HttpOnly preview cookie."""
+    if token:
+        if not _verify_preview_token(token, project_id):
+            raise HTTPException(status_code=403, detail="Preview authorization expired. Refresh the preview.")
+        from fastapi.responses import RedirectResponse
+        response = RedirectResponse(
+            url=f"/api/projects/{project_id}/preview/",
+            status_code=303,
+        )
+        response.set_cookie(
+            key=_preview_cookie_name(),
+            value=token,
+            max_age=300,
+            httponly=True,
+            secure=settings.app_env.lower() == "production",
+            samesite="strict",
+            path=f"/api/projects/{project_id}/preview/",
+        )
+        return response
+
+    preview_cookie = request.cookies.get(_preview_cookie_name(), "")
+    if not _verify_preview_token(preview_cookie, project_id):
+        raise HTTPException(status_code=403, detail="Preview authorization expired. Refresh the preview.")
     return _serve_preview_file(project_id)
 
 
 @app.get("/api/projects/{project_id}/preview/{asset_path:path}")
-async def preview_project_asset(project_id: str, asset_path: str):
-    """Serve a built asset or fall back to index.html for client-side routes."""
+async def preview_project_asset(project_id: str, asset_path: str, request):
+    """Serve built assets only when the scoped preview cookie is valid."""
+    preview_cookie = request.cookies.get(_preview_cookie_name(), "")
+    if not _verify_preview_token(preview_cookie, project_id):
+        raise HTTPException(status_code=403, detail="Preview authorization expired. Refresh the preview.")
     return _serve_preview_file(project_id, asset_path)
