@@ -95,6 +95,11 @@ def _project_metadata(project_dir: Path) -> dict[str, Any]:
         "created_at": created_at,
         "updated_at": updated_at,
         "published_project": metadata.get("published_project"),
+        "published_outdated": bool(
+            isinstance(metadata.get("published_project"), dict)
+            and metadata["published_project"].get("website_url")
+            and metadata.get("published_outdated", False)
+        ),
         "activity": list(reversed(activity)),
     }
 
@@ -130,7 +135,8 @@ def record_project_activity(
 ) -> None:
     """Record a workspace event without changing generated source files."""
     if event_type not in {
-        "opened", "build_succeeded", "build_failed", "publish_failed"
+        "opened", "build_succeeded", "build_failed", "publish_failed",
+        "file_updated"
     }:
         raise ValueError("Unsupported project activity type.")
     project_dir = get_project_directory(project_id)
@@ -189,6 +195,7 @@ def save_generated_project(
                 "created_at": now,
                 "updated_at": now,
                 "published_project": None,
+                "published_outdated": False,
                 "activity": [{
                     "event_type": "created",
                     "message": "Project created",
@@ -250,6 +257,7 @@ def list_generated_projects() -> list[dict[str, Any]]:
                 "published": isinstance(published, dict) and bool(published.get("website_url")),
                 "website_url": published.get("website_url") if isinstance(published, dict) else None,
                 "repository_url": published.get("repository_url") if isinstance(published, dict) else None,
+                "published_outdated": metadata["published_outdated"],
                 "activity": metadata["activity"],
             }
         )
@@ -292,6 +300,92 @@ def get_generated_project(project_id: str) -> dict[str, Any]:
         **metadata,
         "build_ready": (project_dir / "dist" / "index.html").is_file(),
         "files": files,
+    }
+
+
+def update_generated_project_file(
+    project_id: str,
+    file_path: str,
+    content: str,
+) -> dict[str, Any]:
+    """Update one existing source file without invoking any AI service."""
+    if not isinstance(file_path, str) or not isinstance(content, str):
+        raise ValueError("A valid source file path and text content are required.")
+
+    normalized = normalize_generated_file_path(file_path)
+    if normalized is None or not normalized.startswith("src/"):
+        raise ValueError("Only existing source files under src/ can be edited.")
+    if len(content) > 50_000:
+        raise ValueError("A source file cannot exceed 50,000 characters.")
+    if chr(0) in content:
+        raise ValueError("Source content contains an unsupported null character.")
+
+    project_dir = get_project_directory(project_id)
+    relative = Path(normalized)
+    target = project_dir / relative
+
+    # Reject symlinks at every level, even if they resolve back inside this project.
+    current = project_dir
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("Symbolic links cannot be edited.")
+
+    resolved_target = target.resolve()
+    try:
+        resolved_target.relative_to(project_dir.resolve())
+    except ValueError as exc:
+        raise ValueError("The selected source path escapes the project directory.") from exc
+
+    if not resolved_target.is_file() or resolved_target.is_symlink():
+        raise ValueError("The selected source file does not exist.")
+
+    project = get_generated_project(project_id)
+    existing_file = next(
+        (item for item in project["files"] if item.path == normalized),
+        None,
+    )
+    if existing_file is None:
+        raise ValueError("The selected source file is not part of this project.")
+
+    total_characters = sum(len(item.content) for item in project["files"])
+    if total_characters - len(existing_file.content) + len(content) > 180_000:
+        raise ValueError("The project source exceeds the 180,000-character limit.")
+
+    temporary_path = resolved_target.with_name(
+        f".{resolved_target.name}.{uuid.uuid4().hex}.tmp"
+    )
+    try:
+        temporary_path.write_text(content, encoding="utf-8", newline="\\n")
+        temporary_path.replace(resolved_target)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+    # A previous preview no longer represents the saved source.
+    dist_dir = project_dir / "dist"
+    if dist_dir.is_symlink():
+        dist_dir.unlink(missing_ok=True)
+    elif dist_dir.is_dir():
+        shutil.rmtree(dist_dir)
+
+    metadata = _read_metadata(project_dir)
+    published = metadata.get("published_project")
+    metadata["published_outdated"] = bool(
+        isinstance(published, dict) and published.get("website_url")
+    )
+    _append_activity(
+        project_dir,
+        metadata,
+        "file_updated",
+        f"Updated {normalized}",
+        update_timestamp=True,
+    )
+    return {
+        "project_id": project_id,
+        "file_path": normalized,
+        "updated_at": metadata["updated_at"],
+        "build_ready": False,
+        "published_outdated": metadata["published_outdated"],
     }
 
 
