@@ -594,6 +594,7 @@ function GenerationWorkspace({
   const [savingFile, setSavingFile] = useState(false);
   const [fileSaveError, setFileSaveError] = useState("");
   const [fileSaveNotice, setFileSaveNotice] = useState("");
+  const [previewVersion, setPreviewVersion] = useState(() => Date.now());
   const [designColors, setDesignColors] = useState(DEFAULT_DESIGN_COLORS);
   const [designDirty, setDesignDirty] = useState(false);
   const [designSaving, setDesignSaving] = useState(false);
@@ -609,7 +610,10 @@ function GenerationWorkspace({
   }, [generatedProject?.project_id]);
 
   useEffect(() => {
-    if (buildStatus === "success") setActiveTab("preview");
+    if (buildStatus === "success") {
+      setActiveTab("preview");
+      setPreviewVersion(Date.now());
+    }
   }, [buildStatus]);
 
   const activeFile = generatedProject && generatedProject.files
@@ -766,7 +770,7 @@ function GenerationWorkspace({
                     <iframe
                       className="generated-preview-frame"
                       title={generatedProject.project_name + " live preview"}
-                      src={API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/preview/"}
+                      src={API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/preview/?v=" + previewVersion}
                       sandbox="allow-scripts allow-forms allow-popups"
                       referrerPolicy="no-referrer"
                     />
