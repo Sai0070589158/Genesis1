@@ -78,6 +78,16 @@ def _project_metadata(project_dir: Path) -> dict[str, Any]:
     updated_at = metadata.get("updated_at") or datetime.fromtimestamp(
         stat_result.st_mtime, timezone.utc
     ).isoformat()
+    activity = metadata.get("activity", [])
+    if not isinstance(activity, list):
+        activity = []
+    activity = [
+        item for item in activity
+        if isinstance(item, dict)
+        and isinstance(item.get("event_type"), str)
+        and isinstance(item.get("message"), str)
+        and isinstance(item.get("occurred_at"), str)
+    ][-40:]
     return {
         "project_name": metadata.get("project_name") or _legacy_project_name(project_dir),
         "prompt": metadata.get("prompt") or "",
@@ -85,7 +95,53 @@ def _project_metadata(project_dir: Path) -> dict[str, Any]:
         "created_at": created_at,
         "updated_at": updated_at,
         "published_project": metadata.get("published_project"),
+        "activity": list(reversed(activity)),
     }
+
+
+def _append_activity(
+    project_dir: Path,
+    metadata: dict[str, Any],
+    event_type: str,
+    message: str,
+    *,
+    update_timestamp: bool = False,
+) -> None:
+    activity = metadata.get("activity", [])
+    if not isinstance(activity, list):
+        activity = []
+    activity.append({
+        "event_type": event_type,
+        "message": message[:240],
+        "occurred_at": _now(),
+    })
+    metadata["activity"] = activity[-40:]
+    if update_timestamp:
+        metadata["updated_at"] = _now()
+    _write_metadata(project_dir, metadata)
+
+
+def record_project_activity(
+    project_id: str,
+    event_type: str,
+    message: str,
+    *,
+    update_timestamp: bool = False,
+) -> None:
+    """Record a workspace event without changing generated source files."""
+    if event_type not in {
+        "opened", "build_succeeded", "build_failed", "publish_failed"
+    }:
+        raise ValueError("Unsupported project activity type.")
+    project_dir = get_project_directory(project_id)
+    metadata = _read_metadata(project_dir)
+    _append_activity(
+        project_dir,
+        metadata,
+        event_type,
+        message,
+        update_timestamp=update_timestamp,
+    )
 
 
 def save_generated_project(
@@ -133,6 +189,11 @@ def save_generated_project(
                 "created_at": now,
                 "updated_at": now,
                 "published_project": None,
+                "activity": [{
+                    "event_type": "created",
+                    "message": "Project created",
+                    "occurred_at": now,
+                }],
             },
         )
         return project_id
@@ -239,10 +300,16 @@ def rename_generated_project(project_id: str, project_name: str) -> dict[str, An
     if not 2 <= len(clean_name) <= 60:
         raise ValueError("Project name must contain between 2 and 60 characters.")
     project_dir = get_project_directory(project_id)
-    metadata = _project_metadata(project_dir)
+    metadata = _read_metadata(project_dir)
+    old_name = metadata.get("project_name") or _legacy_project_name(project_dir)
     metadata["project_name"] = clean_name
     metadata["updated_at"] = _now()
-    _write_metadata(project_dir, metadata)
+    _append_activity(
+        project_dir,
+        metadata,
+        "renamed",
+        f"Renamed from '{old_name}' to '{clean_name}'",
+    )
     return {
         "project_id": project_id,
         "project_name": clean_name,
@@ -253,10 +320,15 @@ def rename_generated_project(project_id: str, project_name: str) -> dict[str, An
 def set_project_published(project_id: str, published_project: dict[str, Any]) -> None:
     """Persist repository and website links after a successful publish request."""
     project_dir = get_project_directory(project_id)
-    metadata = _project_metadata(project_dir)
+    metadata = _read_metadata(project_dir)
     metadata["published_project"] = published_project
     metadata["updated_at"] = _now()
-    _write_metadata(project_dir, metadata)
+    _append_activity(
+        project_dir,
+        metadata,
+        "publish_queued",
+        "GitHub Pages deployment queued",
+    )
 
 
 def delete_generated_project(project_id: str) -> None:
