@@ -31,6 +31,8 @@ from app.schemas import (
     UpdateProjectResponse,
     UpdateProjectFileRequest,
     UpdateProjectFileResponse,
+    ReplaceProjectTextRequest,
+    ReplaceProjectTextResponse,
 )
 from app.services.project_store import (
     ProjectNotFoundError,
@@ -43,6 +45,7 @@ from app.services.project_store import (
     save_generated_project,
     set_project_published,
     update_generated_project_file,
+    replace_project_text,
 )
 from app.services.github_publish import GitHubPublishError, publish_project
 from app.services.build_service import (
@@ -267,6 +270,32 @@ async def update_project_file(
             project_id,
         )
         raise HTTPException(status_code=500, detail="The source file could not be saved.") from exc
+
+
+@app.put(
+    "/api/projects/{project_id}/text",
+    response_model=ReplaceProjectTextResponse,
+)
+async def replace_website_text(
+    project_id: str,
+    request: ReplaceProjectTextRequest,
+):
+    """Replace exact visible text in saved website source without calling Groq."""
+    try:
+        result = await asyncio.to_thread(
+            replace_project_text,
+            project_id,
+            request.find_text,
+            request.replace_text,
+        )
+        return ReplaceProjectTextResponse(**result)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ProjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="The selected project was not found.") from exc
+    except OSError as exc:
+        logger.exception("Could not replace website text for project %s.", project_id)
+        raise HTTPException(status_code=500, detail="Website text could not be updated.") from exc
 
 
 @app.delete("/api/projects/{project_id}")
