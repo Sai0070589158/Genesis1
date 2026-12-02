@@ -59,8 +59,8 @@ function createDesignOverrideCss(cssText, colors) {
     "}",
     "a:not([class*='button']) { color: var(--genesis-editor-accent) !important; }",
     DESIGN_OVERRIDE_END
-  ].join("\\n");
-  return (base ? base + "\\n\\n" : "") + block + "\\n";
+  ].join("\n");
+  return (base ? base + "\n\n" : "") + block + "\n";
 }
 
 const examples = [
