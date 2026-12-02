@@ -785,3 +785,40 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #9
 }
 
 .project-status.outdated{border-color:#7a6545;background:#332a1d;color:#edcb91}
+
+
+/* No-token visual design controls */
+.canvas-tab:disabled{opacity:.4;cursor:not-allowed}
+.workspace-design-panel{
+  min-height:480px;margin-top:13px;padding:17px;border:1px solid #30465f;
+  border-radius:10px;background:linear-gradient(145deg,#142234,#0f1b29);
+}
+.design-panel-heading h3{margin:8px 0 5px;color:#e8f1fb;font:700 20px Manrope,sans-serif;letter-spacing:-.45px}
+.design-panel-heading p{max-width:560px;margin:0;color:#8fa5bc;font-size:10px;line-height:1.65}
+.design-color-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
+.design-color-field{
+  display:flex;align-items:center;gap:9px;min-width:0;padding:11px;
+  border:1px solid #344c65;border-radius:8px;background:#17283b;cursor:pointer;
+}
+.design-color-field>span{display:flex;min-width:0;flex:1;flex-direction:column;gap:4px}
+.design-color-field strong{color:#d7e4f2;font-size:9px}
+.design-color-field small{color:#8299b1;font-size:8px;line-height:1.4}
+.design-color-field input[type="color"]{
+  width:32px;height:32px;flex:none;padding:2px;border:1px solid #58718c;
+  border-radius:7px;background:#0e1926;cursor:pointer;
+}
+.design-color-field code{color:#9fb6ce;font:8px 'DM Mono',monospace}
+.design-live-preview{
+  margin-top:16px;padding:17px;border:1px solid #536a80;border-radius:9px;
+  box-shadow:0 12px 30px rgba(0,0,0,.12);
+}
+.design-live-preview>span{font:8px 'DM Mono',monospace;letter-spacing:.1em;opacity:.65}
+.design-live-preview h3{margin:10px 0 6px;font:700 20px Manrope,sans-serif;letter-spacing:-.4px}
+.design-live-preview p{margin:0;font-size:10px;line-height:1.6;opacity:.85}
+.design-live-preview button{margin-top:12px;padding:9px 13px;border:1px solid;border-radius:6px;color:#14243a;font-size:9px;font-weight:800}
+.design-editor-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding-top:13px;border-top:1px solid #30465e}
+.design-editor-footer>span{color:#8198b0;font-size:8px;line-height:1.6}
+.design-editor-footer code{color:#b4cbe2;font:8px 'DM Mono',monospace}
+.design-editor-footer .workspace-code-cta{flex:none;margin:0}
+@media(max-width:800px){.design-color-grid{grid-template-columns:1fr}}
+@media(max-width:650px){.workspace-design-panel{padding:12px}.design-panel-heading h3{font-size:17px}.design-editor-footer{align-items:stretch;flex-direction:column}.design-editor-footer .workspace-code-cta{width:100%}}
