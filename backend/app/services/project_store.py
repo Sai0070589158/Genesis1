@@ -136,7 +136,7 @@ def record_project_activity(
     """Record a workspace event without changing generated source files."""
     if event_type not in {
         "opened", "build_succeeded", "build_failed", "publish_failed",
-        "file_updated"
+        "file_updated", "text_replaced"
     }:
         raise ValueError("Unsupported project activity type.")
     project_dir = get_project_directory(project_id)
@@ -386,6 +386,117 @@ def update_generated_project_file(
         "updated_at": metadata["updated_at"],
         "build_ready": False,
         "published_outdated": metadata["published_outdated"],
+    }
+
+
+def replace_project_text(
+    project_id: str,
+    find_text: str,
+    replace_text: str,
+) -> dict[str, Any]:
+    """Replace an exact phrase in editable website content without using AI."""
+    if not isinstance(find_text, str) or not isinstance(replace_text, str):
+        raise ValueError("Find and replacement text must be strings.")
+    if not find_text or not find_text.strip():
+        raise ValueError("Enter the exact text you want to find.")
+    if len(find_text) > 300 or len(replace_text) > 1000:
+        raise ValueError("Find text is limited to 300 characters and replacement text to 1,000.")
+    if chr(0) in find_text or chr(0) in replace_text:
+        raise ValueError("Text contains an unsupported null character.")
+    if find_text == replace_text:
+        raise ValueError("The replacement text is identical to the original text.")
+
+    project_dir = get_project_directory(project_id)
+    project = get_generated_project(project_id)
+    editable_files: list[GeneratedFile] = []
+    total_replacements = 0
+    for item in project["files"]:
+        suffix = Path(item.path).suffix.lower()
+        if not (
+            item.path == "index.html"
+            or (item.path.startswith("src/") and suffix in {".jsx", ".js"})
+        ):
+            continue
+        count = item.content.count(find_text)
+        if count:
+            editable_files.append(
+                GeneratedFile(
+                    path=item.path,
+                    content=item.content.replace(find_text, replace_text),
+                )
+            )
+            total_replacements += count
+
+    if not editable_files:
+        return {
+            "project_id": project_id,
+            "replacements": 0,
+            "files_changed": 0,
+            "updated_at": _project_metadata(project_dir)["updated_at"],
+            "build_ready": (project_dir / "dist" / "index.html").is_file(),
+            "published_outdated": _project_metadata(project_dir)["published_outdated"],
+            "files": [],
+        }
+
+    current_total = sum(len(item.content) for item in project["files"])
+    updated_total = current_total
+    for changed in editable_files:
+        original = next(item for item in project["files"] if item.path == changed.path)
+        updated_total += len(changed.content) - len(original.content)
+    if updated_total > 180_000:
+        raise ValueError("The updated project would exceed the 180,000-character source limit.")
+
+    staged: list[tuple[Path, Path]] = []
+    try:
+        for item in editable_files:
+            target = project_dir / Path(item.path)
+            current = project_dir
+            for part in Path(item.path).parts:
+                current = current / part
+                if current.is_symlink():
+                    raise ValueError("Symbolic links cannot be edited.")
+            resolved = target.resolve()
+            try:
+                resolved.relative_to(project_dir.resolve())
+            except ValueError as exc:
+                raise ValueError("A source path escapes the project directory.") from exc
+            if not resolved.is_file() or resolved.is_symlink():
+                raise ValueError(f"The source file {item.path} is no longer available.")
+            temporary = resolved.with_name(f".{resolved.name}.{uuid.uuid4().hex}.tmp")
+            temporary.write_text(item.content, encoding="utf-8")
+            staged.append((temporary, resolved))
+        for temporary, target in staged:
+            temporary.replace(target)
+    finally:
+        for temporary, _ in staged:
+            temporary.unlink(missing_ok=True)
+
+    dist_dir = project_dir / "dist"
+    if dist_dir.is_symlink():
+        dist_dir.unlink(missing_ok=True)
+    elif dist_dir.is_dir():
+        shutil.rmtree(dist_dir)
+
+    metadata = _read_metadata(project_dir)
+    published = metadata.get("published_project")
+    metadata["published_outdated"] = bool(
+        isinstance(published, dict) and published.get("website_url")
+    )
+    _append_activity(
+        project_dir,
+        metadata,
+        "text_replaced",
+        f"Replaced text in {len(editable_files)} file(s) ({total_replacements} occurrence(s))",
+        update_timestamp=True,
+    )
+    return {
+        "project_id": project_id,
+        "replacements": total_replacements,
+        "files_changed": len(editable_files),
+        "updated_at": metadata["updated_at"],
+        "build_ready": False,
+        "published_outdated": metadata["published_outdated"],
+        "files": editable_files,
     }
 
 
