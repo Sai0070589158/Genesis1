@@ -4,7 +4,7 @@ import {
   CheckCircle2, ChevronDown, CircleHelp, Clock3, Code2, Copy, Eye, FileCode2,
   FolderOpen, Github, Globe2, LayoutTemplate, Layers3, ListTree, LockKeyhole,
   Monitor, Plus, Pencil, Rocket, Settings2, ShieldCheck, Sparkles, Store, Trash2,
-  ExternalLink, WandSparkles
+  ExternalLink, WandSparkles, RefreshCw
 } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -805,6 +805,11 @@ function GenerationWorkspace({
             {generationStatus === "error" && <button className="workspace-retry-button full" onClick={onRetryGeneration}>Retry code generation <ArrowRight size={14} /></button>}
             {generationStatus === "success" && buildStatus === "idle" && <button className="workspace-retry-button full" onClick={onBuildProject}><Rocket size={14} /> Build and preview <ArrowRight size={14} /></button>}
             {buildStatus === "error" && <button className="workspace-retry-button full" onClick={onRetryBuild}>Retry build <ArrowRight size={14} /></button>}
+            {buildStatus === "success" && generationStatus === "success" && (
+              <button className="workspace-retry-button full" onClick={onBuildProject}>
+                <RefreshCw size={14} /> Rebuild website <ArrowRight size={14} />
+              </button>
+            )}
             <div className="status-card-foot"><ShieldCheck size={14} /><span>{buildStatus === "success" ? "The site passed its production build and is shown in a sandboxed preview." : buildStatus === "loading" ? "The generated project is being built inside a restricted Docker container." : buildStatus === "error" ? "The build did not complete. Review the error and retry after fixing the environment or source." : generationStatus === "success" ? "Source files are saved. Run a production build to open the website preview." : generationStatus === "loading" ? "Keep this workspace open while code is being generated." : generationStatus === "error" ? "No completed project was saved from this attempt." : planningStatus === "success" ? "Planning is complete. Generate the React source files next." : planningStatus === "loading" ? "Keep this page open while the planner works." : planningStatus === "error" ? "No website files have been generated or published." : "Nothing has been generated or published yet."}</span></div>
           </section>
 
