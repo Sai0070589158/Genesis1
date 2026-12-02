@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     supabase_url: str = ""
     supabase_publishable_key: str = ""
+    preview_token_secret: str = ""
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
     groq_timeout_seconds: int = Field(default=60, ge=10, le=180)
