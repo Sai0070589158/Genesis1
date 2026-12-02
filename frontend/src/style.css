@@ -647,3 +647,84 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #9
 .github-pages-url{display:block;margin-top:7px;color:#9ec9f6;font-size:9px;line-height:1.5;overflow-wrap:anywhere}
 .github-pages-url:hover{color:#e4f1ff;text-decoration:underline}
 .workspace-retry-button:disabled{opacity:.6;cursor:wait}
+
+
+/* Saved project library */
+.projects-toolbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  margin:20px 0 16px;
+  padding:13px 15px;
+  border:1px solid #2e435a;
+  border-radius:10px;
+  background:linear-gradient(120deg,#152537,#111d2b);
+}
+.projects-toolbar>div{display:flex;flex-direction:column;gap:4px}
+.projects-toolbar>div>strong{color:#e4eef8;font:700 13px Manrope,sans-serif}
+.projects-new-button{margin:0;padding:9px 12px;font-size:9px}
+.projects-feedback{
+  display:flex;align-items:center;justify-content:center;gap:12px;
+  min-height:210px;color:#9eb2c8;
+}
+.projects-feedback .workspace-spinner{width:19px;height:19px;border-color:#526a82;border-top-color:#b8d9fb}
+.projects-feedback p{font-size:10px}
+.projects-error{
+  display:flex;align-items:flex-start;gap:9px;margin:14px 0;padding:13px 14px;
+  border:1px solid #68474b;border-radius:9px;background:#2a2028;color:#efb8b4;
+  font-size:10px;line-height:1.6;
+}
+.projects-error svg{flex:none;margin-top:1px}
+.saved-project-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-bottom:30px}
+.saved-project-card{
+  min-width:0;padding:15px;border:1px solid #30465e;border-radius:11px;
+  background:linear-gradient(145deg,#172638,#111c29);box-shadow:0 10px 25px rgba(0,0,0,.12);
+  transition:border-color .18s,transform .18s,box-shadow .18s;
+}
+.saved-project-card:hover{border-color:#4b6b8e;transform:translateY(-2px);box-shadow:0 14px 30px rgba(0,0,0,.18)}
+.saved-project-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.saved-project-mark{
+  display:grid;place-items:center;width:35px;height:35px;flex:none;border:1px solid #466486;
+  border-radius:9px;background:#203850;color:#b8d9fa;
+}
+.saved-project-statuses{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+.project-status{
+  padding:5px 7px;border:1px solid #3b526c;border-radius:5px;background:#1b2c40;
+  color:#9fb4ca;font:7px 'DM Mono',monospace;letter-spacing:.06em;
+}
+.project-status.ready{border-color:#3d6857;background:#1a332c;color:#a9dfc0}
+.project-status.published{border-color:#49678b;background:#1b314a;color:#add1f6}
+.saved-project-card h3{margin:0;color:#edf4fc;font:700 16px Manrope,sans-serif;letter-spacing:-.35px;overflow-wrap:anywhere}
+.saved-project-meta{margin:7px 0 0;color:#8197ae;font-size:9px}
+.saved-project-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:11px;min-height:18px}
+.saved-project-links a{display:inline-flex;align-items:center;gap:5px;color:#a8c8e9;font-size:8px;text-decoration:none}
+.saved-project-links a:hover{color:#e2f1ff;text-decoration:underline}
+.project-card-actions{display:flex;align-items:center;gap:7px;margin-top:16px;padding-top:12px;border-top:1px solid #2b4056}
+.project-action{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;
+  padding:7px 9px;border:1px solid #3b526b;border-radius:6px;background:#17283b;
+  color:#b7c9dc;font-size:8px;font-weight:700;transition:background .16s,border-color .16s,color .16s;
+}
+.project-action:hover{border-color:#6c8db1;background:#20374f;color:#e4f1ff}
+.project-action.primary{flex:1;border-color:#54769a;background:#203a55;color:#d4e8fb}
+.project-action.primary:hover{border-color:#91b9e2;background:#294866}
+.project-action:disabled{opacity:.55;cursor:wait}
+.project-action.icon-only{width:33px;padding:0}
+.project-action.danger:hover{border-color:#80565a;background:#3b292e;color:#f3c2be}
+.project-rename-form{display:flex;flex-direction:column;gap:7px}
+.project-rename-form label{color:#9cb2c9;font-size:8px;font-weight:700}
+.project-rename-form input{
+  width:100%;min-width:0;padding:9px 10px;border:1px solid #4b6783;border-radius:6px;
+  outline:none;background:#0f1a27;color:#e4eef8;font:10px 'DM Sans',sans-serif;
+}
+.project-rename-form input:focus{border-color:#91bce9;box-shadow:0 0 0 2px #75a7dc22}
+.project-inline-error{color:#efaaa6;font-size:8px;line-height:1.5}
+@media(max-width:900px){.saved-project-grid{grid-template-columns:1fr}}
+@media(max-width:650px){
+  .projects-toolbar{align-items:flex-start;padding:11px}
+  .projects-new-button{flex:none}
+  .saved-project-card{padding:12px}
+  .project-card-actions{gap:6px}
+  .project-action{font-size:8px;padding:7px}
+}
