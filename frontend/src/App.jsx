@@ -376,6 +376,16 @@ function formatProjectDate(value) {
   });
 }
 
+function formatActivityDate(value) {
+  if (!value) return "Time unavailable";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Time unavailable";
+  return date.toLocaleString(undefined, {
+    year: "numeric", month: "short", day: "numeric",
+    hour: "numeric", minute: "2-digit"
+  });
+}
+
 function ProjectsView({
   projects, loading, error, openingProjectId, renamingProjectId,
   onNavigate, onOpenProject, onRenameProject, onDeleteProject
@@ -383,6 +393,7 @@ function ProjectsView({
   const [editingProjectId, setEditingProjectId] = useState("");
   const [editingName, setEditingName] = useState("");
   const [renameError, setRenameError] = useState("");
+  const [expandedActivityProjectId, setExpandedActivityProjectId] = useState("");
 
   function beginRename(project) {
     setEditingProjectId(project.project_id);
@@ -474,6 +485,34 @@ function ProjectsView({
                       <button className="project-action icon-only" onClick={() => beginRename(project)} title="Rename project" aria-label={"Rename " + project.project_name}><Pencil size={14} /></button>
                       <button className="project-action icon-only danger" onClick={() => onDeleteProject(project.project_id, project.project_name)} title="Delete project" aria-label={"Delete " + project.project_name}><Trash2 size={14} /></button>
                     </div>
+                    <button
+                      type="button"
+                      className="project-history-toggle"
+                      aria-expanded={expandedActivityProjectId === project.project_id}
+                      onClick={() => setExpandedActivityProjectId((current) => current === project.project_id ? "" : project.project_id)}
+                    >
+                      <span><Clock3 size={13} /> Activity history <b>{project.activity?.length || 0}</b></span>
+                      <ChevronDown size={14} className={expandedActivityProjectId === project.project_id ? "expanded" : ""} />
+                    </button>
+                    {expandedActivityProjectId === project.project_id && (
+                      <div className="project-activity-panel">
+                        {project.activity?.length ? (
+                          <ol className="project-activity-list">
+                            {project.activity.map((activity, index) => (
+                              <li key={activity.occurred_at + "-" + activity.event_type + "-" + index}>
+                                <span className={"project-activity-dot " + activity.event_type} />
+                                <div>
+                                  <strong>{activity.message}</strong>
+                                  <time dateTime={activity.occurred_at}>{formatActivityDate(activity.occurred_at)}</time>
+                                </div>
+                              </li>
+                            ))}
+                          </ol>
+                        ) : (
+                          <p className="project-activity-empty">No activity recorded yet. New project actions will appear here.</p>
+                        )}
+                      </div>
+                    )}
                   </>
                 )}
               </article>
