@@ -37,6 +37,7 @@ from app.services.project_store import (
     get_project_directory,
     list_generated_projects,
     rename_generated_project,
+    record_project_activity,
     save_generated_project,
     set_project_published,
 )
@@ -204,6 +205,9 @@ async def list_projects():
 async def open_project(project_id: str):
     """Load a saved project's plan and source files into the build workspace."""
     try:
+        await asyncio.to_thread(
+            record_project_activity, project_id, "opened", "Project opened"
+        )
         project = await asyncio.to_thread(get_generated_project, project_id)
         return ProjectDetailResponse(**project)
     except (ValueError, ProjectNotFoundError) as exc:
@@ -265,20 +269,50 @@ async def publish_generated_project(
         await asyncio.to_thread(set_project_published, project_id, result)
         return PublishedProjectResponse(**result)
     except GitHubPublishError as exc:
+        await _record_activity_safely(
+            project_id, "publish_failed", "GitHub Pages publishing failed"
+        )
         logger.warning("GitHub publishing failed for project %s: %s", project_id, exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+async def _record_activity_safely(
+    project_id: str,
+    event_type: str,
+    message: str,
+    *,
+    update_timestamp: bool = False,
+) -> None:
+    try:
+        await asyncio.to_thread(
+            record_project_activity,
+            project_id,
+            event_type,
+            message,
+            update_timestamp=update_timestamp,
+        )
+    except (OSError, ValueError, ProjectNotFoundError):
+        logger.warning("Could not record %s activity for project %s.", event_type, project_id)
 
 
 @app.post("/api/projects/{project_id}/build")
 async def build_project(project_id: str):
     """Build a generated website inside a restricted Docker container."""
     try:
-        return await asyncio.to_thread(build_generated_project, project_id)
+        result = await asyncio.to_thread(build_generated_project, project_id)
+        await _record_activity_safely(
+            project_id, "build_succeeded", "Production build completed",
+            update_timestamp=True,
+        )
+        return result
     except BuildEnvironmentError as exc:
+        await _record_activity_safely(project_id, "build_failed", "Build could not start")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except BuildInputError as exc:
+        await _record_activity_safely(project_id, "build_failed", "Build input was rejected")
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except BuildFailedError as exc:
+        await _record_activity_safely(project_id, "build_failed", "Production build failed")
         logger.warning("Generated project build failed: %s", str(exc)[-1500:])
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
