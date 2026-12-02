@@ -606,7 +606,7 @@ function GenerationWorkspace({
       setActiveFilePath(preferred ? preferred.path : generatedProject.files[0].path);
       setActiveTab("code");
     }
-  }, [generatedProject]);
+  }, [generatedProject?.project_id]);
 
   useEffect(() => {
     if (buildStatus === "success") setActiveTab("preview");
