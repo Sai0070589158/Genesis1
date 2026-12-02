@@ -25,8 +25,21 @@ from app.schemas import (
     PlanResponse,
     PublishProjectRequest,
     PublishedProjectResponse,
+    ProjectDetailResponse,
+    ProjectListResponse,
+    UpdateProjectRequest,
+    UpdateProjectResponse,
 )
-from app.services.project_store import get_project_directory, save_generated_project
+from app.services.project_store import (
+    ProjectNotFoundError,
+    delete_generated_project,
+    get_generated_project,
+    get_project_directory,
+    list_generated_projects,
+    rename_generated_project,
+    save_generated_project,
+    set_project_published,
+)
 from app.services.github_publish import GitHubPublishError, publish_project
 from app.services.build_service import (
     BuildEnvironmentError,
@@ -154,7 +167,13 @@ async def generate_website(request: CodeGenerationRequest):
         ) from exc
 
     try:
-        project_id = await asyncio.to_thread(save_generated_project, files)
+        project_id = await asyncio.to_thread(
+            save_generated_project,
+            files,
+            request.plan.project_name,
+            request.prompt,
+            request.plan.model_dump(mode="json"),
+        )
     except (OSError, ValueError) as exc:
         logger.exception("Could not safely save generated project files.")
         raise HTTPException(
@@ -169,6 +188,62 @@ async def generate_website(request: CodeGenerationRequest):
         project_name=request.plan.project_name,
         files=files,
     )
+
+@app.get("/api/projects", response_model=ProjectListResponse)
+async def list_projects():
+    """List saved generated websites for the current local GENESIS workspace."""
+    try:
+        projects = await asyncio.to_thread(list_generated_projects)
+        return ProjectListResponse(projects=projects)
+    except (OSError, ValueError) as exc:
+        logger.exception("Could not list generated projects.")
+        raise HTTPException(status_code=500, detail="Saved projects could not be loaded.") from exc
+
+
+@app.get("/api/projects/{project_id}", response_model=ProjectDetailResponse)
+async def open_project(project_id: str):
+    """Load a saved project's plan and source files into the build workspace."""
+    try:
+        project = await asyncio.to_thread(get_generated_project, project_id)
+        return ProjectDetailResponse(**project)
+    except (ValueError, ProjectNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail="The selected project was not found.") from exc
+    except OSError as exc:
+        logger.exception("Could not open generated project %s.", project_id)
+        raise HTTPException(status_code=500, detail="The selected project could not be opened.") from exc
+
+
+@app.patch("/api/projects/{project_id}", response_model=UpdateProjectResponse)
+async def update_project(project_id: str, request: UpdateProjectRequest):
+    """Rename a saved project without changing its source code."""
+    try:
+        result = await asyncio.to_thread(
+            rename_generated_project,
+            project_id,
+            request.project_name,
+        )
+        return UpdateProjectResponse(**result)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ProjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="The selected project was not found.") from exc
+    except OSError as exc:
+        logger.exception("Could not rename generated project %s.", project_id)
+        raise HTTPException(status_code=500, detail="The project could not be renamed.") from exc
+
+
+@app.delete("/api/projects/{project_id}")
+async def remove_project(project_id: str):
+    """Delete the selected saved project and its local build files."""
+    try:
+        await asyncio.to_thread(delete_generated_project, project_id)
+        return {"status": "deleted", "project_id": project_id}
+    except (ValueError, ProjectNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail="The selected project was not found.") from exc
+    except OSError as exc:
+        logger.exception("Could not delete generated project %s.", project_id)
+        raise HTTPException(status_code=500, detail="The project could not be deleted.") from exc
+
 
 @app.post(
     "/api/projects/{project_id}/publish",
@@ -187,6 +262,7 @@ async def publish_generated_project(
             settings.github_token,
             settings.github_default_visibility,
         )
+        await asyncio.to_thread(set_project_published, project_id, result)
         return PublishedProjectResponse(**result)
     except GitHubPublishError as exc:
         logger.warning("GitHub publishing failed for project %s: %s", project_id, exc)
