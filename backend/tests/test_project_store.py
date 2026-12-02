@@ -1,0 +1,130 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from app.schemas import GeneratedFile
+from app.services import project_store
+
+
+class ProjectStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.root_patcher = patch.object(project_store, "PROJECT_ROOT", self.root)
+        self.root_patcher.start()
+        self.files = [
+            GeneratedFile(path="package.json", content=json.dumps({
+                "type": "module",
+                "scripts": {"build": "vite build"},
+                "name": "azure-bay-retreat",
+            })),
+            GeneratedFile(path="index.html", content="<div id='root'></div>"),
+            GeneratedFile(path="vite.config.js", content="export default {};"),
+            GeneratedFile(path="src/main.jsx", content="import App from './App.jsx';"),
+            GeneratedFile(path="src/App.jsx", content="export default function App() { return null; }"),
+            GeneratedFile(path="src/styles.css", content="body { margin: 0; }"),
+        ]
+        self.plan = {
+            "project_name": "Azure Bay Retreat",
+            "site_type": "Hotel website",
+            "tagline": "Experience Oceanic Elegance",
+            "summary": "A sample resort website.",
+            "target_audience": "Travelers",
+            "content_tone": "Elegant",
+            "pages": [],
+            "key_features": ["Rooms", "Gallery", "Contact"],
+            "design_direction": {
+                "visual_style": "Luxury",
+                "color_palette": ["navy", "white", "gold"],
+                "typography": "Modern",
+                "layout_description": "Wide layouts",
+                "motion_and_interactions": ["Hover"],
+            },
+            "responsive_requirements": ["Mobile", "Desktop"],
+        }
+
+    def tearDown(self):
+        self.root_patcher.stop()
+        self.temporary.cleanup()
+
+    def test_save_and_reopen_preserves_metadata_and_source(self):
+        project_id = project_store.save_generated_project(
+            self.files,
+            "Azure Bay Retreat",
+            "Create a luxury resort website.",
+            self.plan,
+        )
+
+        project = project_store.get_generated_project(project_id)
+
+        self.assertEqual(project["project_name"], "Azure Bay Retreat")
+        self.assertEqual(project["prompt"], "Create a luxury resort website.")
+        self.assertEqual(project["plan"]["project_name"], "Azure Bay Retreat")
+        self.assertEqual({item.path for item in project["files"]}, {
+            "package.json", "index.html", "vite.config.js",
+            "src/main.jsx", "src/App.jsx", "src/styles.css",
+        })
+        self.assertFalse(project["build_ready"])
+
+    def test_list_projects_includes_metadata_and_build_status(self):
+        project_id = project_store.save_generated_project(
+            self.files, "Azure Bay Retreat", "A resort website.", self.plan
+        )
+        project_dir = project_store.get_project_directory(project_id)
+        (project_dir / "dist").mkdir()
+        (project_dir / "dist" / "index.html").write_text("<html></html>", encoding="utf-8")
+
+        projects = project_store.list_generated_projects()
+
+        self.assertEqual(len(projects), 1)
+        self.assertEqual(projects[0]["project_id"], project_id)
+        self.assertEqual(projects[0]["project_name"], "Azure Bay Retreat")
+        self.assertTrue(projects[0]["build_ready"])
+        self.assertFalse(projects[0]["published"])
+
+    def test_rename_project_updates_name_and_timestamp(self):
+        project_id = project_store.save_generated_project(
+            self.files, "Old name", "A site.", self.plan
+        )
+
+        result = project_store.rename_generated_project(project_id, "New project name")
+        project = project_store.get_generated_project(project_id)
+
+        self.assertEqual(result["project_name"], "New project name")
+        self.assertEqual(project["project_name"], "New project name")
+
+    def test_delete_project_removes_its_directory(self):
+        project_id = project_store.save_generated_project(
+            self.files, "A project", "A site.", self.plan
+        )
+        project_dir = project_store.get_project_directory(project_id)
+
+        project_store.delete_generated_project(project_id)
+
+        self.assertFalse(project_dir.exists())
+        with self.assertRaises(project_store.ProjectNotFoundError):
+            project_store.get_generated_project(project_id)
+
+    def test_legacy_project_without_metadata_is_still_listed(self):
+        project_id = "abc123def456"
+        project_dir = self.root / project_id
+        project_dir.mkdir()
+        (project_dir / "README.md").write_text("# Older Resort Site\n", encoding="utf-8")
+        (project_dir / "package.json").write_text(
+            json.dumps({"scripts": {"build": "vite build"}}), encoding="utf-8"
+        )
+
+        projects = project_store.list_generated_projects()
+
+        self.assertEqual(len(projects), 1)
+        self.assertEqual(projects[0]["project_name"], "Older Resort Site")
+
+    def test_invalid_project_id_is_rejected(self):
+        with self.assertRaises(ValueError):
+            project_store.get_project_directory("../outside")
+
+
+if __name__ == "__main__":
+    unittest.main()
