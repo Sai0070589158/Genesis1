@@ -118,3 +118,41 @@ class PublishedProjectResponse(BaseModel):
     actions_url: str
     workflow_path: str
     commit_sha: str
+
+
+
+class ProjectSummary(BaseModel):
+    project_id: str
+    project_name: str
+    created_at: str
+    updated_at: str
+    build_ready: bool
+    published: bool
+    website_url: str | None = None
+    repository_url: str | None = None
+
+
+class ProjectListResponse(BaseModel):
+    projects: list[ProjectSummary]
+
+
+class ProjectDetailResponse(BaseModel):
+    project_id: str
+    project_name: str
+    prompt: str = ""
+    plan: WebsitePlan | None = None
+    created_at: str
+    updated_at: str
+    build_ready: bool
+    published_project: dict | None = None
+    files: list[GeneratedFile]
+
+
+class UpdateProjectRequest(BaseModel):
+    project_name: str = Field(min_length=2, max_length=60)
+
+
+class UpdateProjectResponse(BaseModel):
+    project_id: str
+    project_name: str
+    updated_at: str
