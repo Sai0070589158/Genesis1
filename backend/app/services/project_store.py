@@ -250,6 +250,7 @@ def list_generated_projects() -> list[dict[str, Any]]:
                 "published": isinstance(published, dict) and bool(published.get("website_url")),
                 "website_url": published.get("website_url") if isinstance(published, dict) else None,
                 "repository_url": published.get("repository_url") if isinstance(published, dict) else None,
+                "activity": metadata["activity"],
             }
         )
     projects.sort(key=lambda item: item["updated_at"], reverse=True)
