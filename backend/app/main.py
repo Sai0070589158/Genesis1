@@ -7,7 +7,7 @@ import logging
 import time
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -525,7 +525,7 @@ async def create_preview_token(
 
 
 @app.get("/api/projects/{project_id}/preview/")
-async def preview_project(project_id: str, request, token: str = ""):
+async def preview_project(project_id: str, request: Request, token: str = ""):
     """Exchange a short-lived URL token for a scoped HttpOnly preview cookie."""
     if token:
         if not _verify_preview_token(token, project_id):
@@ -553,7 +553,7 @@ async def preview_project(project_id: str, request, token: str = ""):
 
 
 @app.get("/api/projects/{project_id}/preview/{asset_path:path}")
-async def preview_project_asset(project_id: str, asset_path: str, request):
+async def preview_project_asset(project_id: str, asset_path: str, request: Request):
     """Serve built assets only when the scoped preview cookie is valid."""
     preview_cookie = request.cookies.get(_preview_cookie_name(), "")
     if not _verify_preview_token(preview_cookie, project_id):
