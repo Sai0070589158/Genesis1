@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { authenticatedFetch } from "./lib/api.js";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BriefcaseBusiness, Check,
   CheckCircle2, ChevronDown, CircleHelp, Clock3, Code2, Copy, Eye, FileCode2,
@@ -1191,7 +1192,7 @@ export default function App() {
     setProjectsLoading(true);
     setProjectsError("");
     try {
-      const response = await fetch(API_BASE + "/api/projects");
+      const response = await authenticatedFetch(API_BASE + "/api/projects");
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || "Could not load saved projects.");
       setProjects(Array.isArray(data.projects) ? data.projects : []);
@@ -1255,7 +1256,7 @@ export default function App() {
     setBuildError("");
 
     try {
-      const response = await fetch(API_BASE + "/api/plan", {
+      const response = await authenticatedFetch(API_BASE + "/api/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: prompt.trim() })
@@ -1289,7 +1290,7 @@ export default function App() {
     setBuildError("");
 
     try {
-      const response = await fetch(API_BASE + "/api/generate", {
+      const response = await authenticatedFetch(API_BASE + "/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: prompt.trim(), plan: plan })
@@ -1324,7 +1325,7 @@ export default function App() {
     setPublishedProject(null);
 
     try {
-      const response = await fetch(
+      const response = await authenticatedFetch(
         API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/build",
         { method: "POST" }
       );
@@ -1346,7 +1347,7 @@ export default function App() {
   async function saveProjectFile(filePath, fileContent) {
     if (!generatedProject?.project_id) return false;
     try {
-      const response = await fetch(
+      const response = await authenticatedFetch(
         API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/file",
         {
           method: "PUT",
@@ -1376,7 +1377,7 @@ export default function App() {
 
   async function replaceSavedWebsiteText(findText, replaceText) {
     if (!generatedProject?.project_id) return null;
-    const response = await fetch(
+    const response = await authenticatedFetch(
       API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/text",
       {
         method: "PUT",
@@ -1416,7 +1417,7 @@ export default function App() {
     setPublishedProject(null);
 
     try {
-      const response = await fetch(
+      const response = await authenticatedFetch(
         API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/publish",
         {
           method: "POST",
@@ -1443,7 +1444,7 @@ export default function App() {
     setOpeningProjectId(projectId);
     setProjectsError("");
     try {
-      const response = await fetch(API_BASE + "/api/projects/" + encodeURIComponent(projectId));
+      const response = await authenticatedFetch(API_BASE + "/api/projects/" + encodeURIComponent(projectId));
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || "Could not open this project.");
       if (!data.project_id || !Array.isArray(data.files) || data.files.length < 6) {
@@ -1480,7 +1481,7 @@ export default function App() {
   async function renameSavedProject(projectId, projectName) {
     setRenamingProjectId(projectId);
     try {
-      const response = await fetch(API_BASE + "/api/projects/" + encodeURIComponent(projectId), {
+      const response = await authenticatedFetch(API_BASE + "/api/projects/" + encodeURIComponent(projectId), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ project_name: projectName })
@@ -1507,7 +1508,7 @@ export default function App() {
     );
     if (!confirmed) return;
     try {
-      const response = await fetch(API_BASE + "/api/projects/" + encodeURIComponent(projectId), {
+      const response = await authenticatedFetch(API_BASE + "/api/projects/" + encodeURIComponent(projectId), {
         method: "DELETE"
       });
       const data = await response.json().catch(() => ({}));
