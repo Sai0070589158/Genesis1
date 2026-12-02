@@ -7,6 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_env: str = "development"
     cors_origins: str = "http://localhost:5173"
+    supabase_url: str = ""
+    supabase_publishable_key: str = ""
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
     groq_timeout_seconds: int = Field(default=60, ge=10, le=180)
