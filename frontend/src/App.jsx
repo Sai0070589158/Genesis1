@@ -596,6 +596,8 @@ function GenerationWorkspace({
   const [fileSaveError, setFileSaveError] = useState("");
   const [fileSaveNotice, setFileSaveNotice] = useState("");
   const [previewVersion, setPreviewVersion] = useState(() => Date.now());
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewError, setPreviewError] = useState("");
   const [designColors, setDesignColors] = useState(DEFAULT_DESIGN_COLORS);
   const [designDirty, setDesignDirty] = useState(false);
   const [designSaving, setDesignSaving] = useState(false);
@@ -621,6 +623,39 @@ function GenerationWorkspace({
       setPreviewVersion(Date.now());
     }
   }, [buildStatus]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPreviewUrl("");
+    setPreviewError("");
+    if (buildStatus !== "success" || !generatedProject?.project_id) return undefined;
+
+    async function authorizePreview() {
+      try {
+        const response = await authenticatedFetch(
+          API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/preview-token",
+          { method: "POST" }
+        );
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.token) {
+          throw new Error(data.detail || "Could not authorize the website preview.");
+        }
+        if (!cancelled) {
+          setPreviewUrl(
+            API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) +
+            "/preview/?token=" + encodeURIComponent(data.token) + "&v=" + previewVersion
+          );
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setPreviewError(error instanceof Error ? error.message : "Could not authorize the website preview.");
+        }
+      }
+    }
+
+    void authorizePreview();
+    return () => { cancelled = true; };
+  }, [buildStatus, generatedProject?.project_id, previewVersion]);
 
   const activeFile = generatedProject && generatedProject.files
     ? (generatedProject.files.find((file) => file.path === activeFilePath) || generatedProject.files[0])
@@ -806,13 +841,21 @@ function GenerationWorkspace({
                 <div className="preview-browser-top"><span className="preview-browser-dots"><i /><i /><i /></span><span className="preview-browser-url"><LockKeyhole size={10} /> your-project.preview</span><span className="preview-browser-menu">•••</span></div>
                 {buildStatus === "success" && generatedProject ? (
                   <div className="generated-preview-wrap">
-                    <iframe
-                      className="generated-preview-frame"
-                      title={generatedProject.project_name + " live preview"}
-                      src={API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/preview/?v=" + previewVersion}
-                      sandbox="allow-scripts allow-forms allow-popups"
-                      referrerPolicy="no-referrer"
-                    />
+                    {previewUrl ? (
+                      <iframe
+                        className="generated-preview-frame"
+                        title={generatedProject.project_name + " live preview"}
+                        src={previewUrl}
+                        sandbox="allow-scripts allow-forms allow-popups"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="preview-empty-state">
+                        <div className="preview-empty-icon"><span className="workspace-spinner" /></div>
+                        <span className="preview-empty-kicker">{previewError ? "PREVIEW UNAVAILABLE" : "SECURING PREVIEW"}</span>
+                        <p>{previewError || "Preparing a private preview for this project…"}</p>
+                      </div>
+                    )}
                   </div>
                 ) : (
                 <div className={`preview-empty-state ${planningStatus === "success" ? "plan-ready" : ""} `}>
