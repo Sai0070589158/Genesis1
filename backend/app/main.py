@@ -29,6 +29,8 @@ from app.schemas import (
     ProjectListResponse,
     UpdateProjectRequest,
     UpdateProjectResponse,
+    UpdateProjectFileRequest,
+    UpdateProjectFileResponse,
 )
 from app.services.project_store import (
     ProjectNotFoundError,
@@ -40,6 +42,7 @@ from app.services.project_store import (
     record_project_activity,
     save_generated_project,
     set_project_published,
+    update_generated_project_file,
 )
 from app.services.github_publish import GitHubPublishError, publish_project
 from app.services.build_service import (
@@ -234,6 +237,36 @@ async def update_project(project_id: str, request: UpdateProjectRequest):
     except OSError as exc:
         logger.exception("Could not rename generated project %s.", project_id)
         raise HTTPException(status_code=500, detail="The project could not be renamed.") from exc
+
+
+@app.put(
+    "/api/projects/{project_id}/file",
+    response_model=UpdateProjectFileResponse,
+)
+async def update_project_file(
+    project_id: str,
+    request: UpdateProjectFileRequest,
+):
+    """Save an edited source file locally; this route does not call Groq."""
+    try:
+        result = await asyncio.to_thread(
+            update_generated_project_file,
+            project_id,
+            request.file_path,
+            request.content,
+        )
+        return UpdateProjectFileResponse(**result)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ProjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="The selected project was not found.") from exc
+    except OSError as exc:
+        logger.exception(
+            "Could not update source file %s for project %s.",
+            request.file_path,
+            project_id,
+        )
+        raise HTTPException(status_code=500, detail="The source file could not be saved.") from exc
 
 
 @app.delete("/api/projects/{project_id}")
