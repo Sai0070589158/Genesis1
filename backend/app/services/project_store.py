@@ -150,7 +150,10 @@ def get_project_directory(project_id: str) -> Path:
     ):
         raise ValueError("Invalid project identifier.")
 
-    candidate = (PROJECT_ROOT / project_id).resolve()
+    unresolved_candidate = PROJECT_ROOT / project_id
+    if unresolved_candidate.is_symlink():
+        raise ProjectNotFoundError("Generated project was not found.")
+    candidate = unresolved_candidate.resolve()
     try:
         candidate.relative_to(PROJECT_ROOT.resolve())
     except ValueError as exc:
