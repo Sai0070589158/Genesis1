@@ -875,6 +875,10 @@ export default function App() {
   }
 
   useEffect(() => {
+    void requestProjects();
+  }, []);
+
+  useEffect(() => {
     if (activeView === "projects") void requestProjects();
   }, [activeView]);
 
