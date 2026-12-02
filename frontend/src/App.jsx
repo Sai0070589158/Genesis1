@@ -451,7 +451,7 @@ function ProjectsView({
                   <div className="saved-project-mark"><FileCode2 size={20} /></div>
                   <div className="saved-project-statuses">
                     <span className={project.build_ready ? "project-status ready" : "project-status"}>{project.build_ready ? "BUILD READY" : "SOURCE SAVED"}</span>
-                    {project.published && <span className="project-status published">PUBLISHED</span>}
+                    {project.published && <span className={project.published_outdated ? "project-status outdated" : "project-status published"}>{project.published_outdated ? "UPDATE NEEDED" : "PUBLISHED"}</span>}
                   </div>
                 </div>
                 {isEditing ? (
