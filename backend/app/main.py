@@ -355,6 +355,7 @@ _PREVIEW_HEADERS = {
     "Cross-Origin-Resource-Policy": "cross-origin",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store, max-age=0",
 }
 _PREVIEW_CSP = (
     "default-src 'none'; "
