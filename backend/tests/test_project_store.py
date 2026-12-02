@@ -62,6 +62,8 @@ class ProjectStoreTests(unittest.TestCase):
         self.assertEqual(project["project_name"], "Azure Bay Retreat")
         self.assertEqual(project["prompt"], "Create a luxury resort website.")
         self.assertEqual(project["plan"]["project_name"], "Azure Bay Retreat")
+        self.assertEqual(project["activity"][0]["event_type"], "created")
+        self.assertEqual(project["activity"][0]["message"], "Project created")
         self.assertEqual({item.path for item in project["files"]}, {
             "package.json", "index.html", "vite.config.js",
             "src/main.jsx", "src/App.jsx", "src/styles.css",
@@ -83,6 +85,7 @@ class ProjectStoreTests(unittest.TestCase):
         self.assertEqual(projects[0]["project_name"], "Azure Bay Retreat")
         self.assertTrue(projects[0]["build_ready"])
         self.assertFalse(projects[0]["published"])
+        self.assertEqual(projects[0]["activity"][0]["event_type"], "created")
 
     def test_rename_project_updates_name_and_timestamp(self):
         project_id = project_store.save_generated_project(
@@ -94,6 +97,40 @@ class ProjectStoreTests(unittest.TestCase):
 
         self.assertEqual(result["project_name"], "New project name")
         self.assertEqual(project["project_name"], "New project name")
+        self.assertEqual(project["activity"][0]["event_type"], "renamed")
+        self.assertIn("Old name", project["activity"][0]["message"])
+
+    def test_activity_is_recorded_newest_first_and_limited_to_40(self):
+        project_id = project_store.save_generated_project(
+            self.files, "Activity site", "A site.", self.plan
+        )
+
+        project_store.record_project_activity(project_id, "opened", "Project opened")
+        for number in range(45):
+            project_store.record_project_activity(
+                project_id, "build_succeeded", f"Build {number}"
+            )
+
+        project = project_store.get_generated_project(project_id)
+
+        self.assertEqual(len(project["activity"]), 40)
+        self.assertEqual(project["activity"][0]["message"], "Build 44")
+        self.assertEqual(project["activity"][-1]["message"], "Build 6")
+
+    def test_publish_metadata_records_queued_event(self):
+        project_id = project_store.save_generated_project(
+            self.files, "Publish site", "A site.", self.plan
+        )
+        project_store.set_project_published(project_id, {
+            "repository_url": "https://github.com/example/site",
+            "website_url": "https://example.github.io/site/",
+        })
+
+        project = project_store.get_generated_project(project_id)
+
+        self.assertEqual(project["activity"][0]["event_type"], "publish_queued")
+        self.assertEqual(project["activity"][0]["message"], "GitHub Pages deployment queued")
+        self.assertTrue(project["activity"][1]["event_type"] == "created")
 
     def test_delete_project_removes_its_directory(self):
         project_id = project_store.save_generated_project(
