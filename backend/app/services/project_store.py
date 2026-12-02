@@ -417,6 +417,7 @@ def set_project_published(project_id: str, published_project: dict[str, Any]) ->
     project_dir = get_project_directory(project_id)
     metadata = _read_metadata(project_dir)
     metadata["published_project"] = published_project
+    metadata["published_outdated"] = False
     metadata["updated_at"] = _now()
     _append_activity(
         project_dir,
