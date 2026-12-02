@@ -728,3 +728,38 @@ button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #9
   .project-card-actions{gap:6px}
   .project-action{font-size:8px;padding:7px}
 }
+
+
+/* Saved project activity history */
+.project-history-toggle{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-top:10px;padding:9px 2px 2px;border:0;background:transparent;
+  color:#9db2c8;font-size:9px;font-weight:700;text-align:left;
+}
+.project-history-toggle>span{display:flex;align-items:center;gap:7px}
+.project-history-toggle b{
+  display:inline-grid;min-width:17px;height:17px;place-items:center;padding:0 4px;
+  border:1px solid #3a526c;border-radius:5px;background:#1a2c40;color:#b9d2eb;
+  font:8px 'DM Mono',monospace;
+}
+.project-history-toggle>svg{transition:transform .18s}
+.project-history-toggle>svg.expanded{transform:rotate(180deg)}
+.project-history-toggle:hover{color:#d5e7f8}
+.project-activity-panel{
+  margin-top:9px;padding:11px;border:1px solid #2d4258;border-radius:8px;
+  background:#101c29;
+}
+.project-activity-list{display:flex;flex-direction:column;gap:0;margin:0;padding:0;list-style:none}
+.project-activity-list li{display:flex;align-items:flex-start;gap:9px;padding:8px 0}
+.project-activity-list li+li{border-top:1px solid #26394c}
+.project-activity-dot{
+  width:8px;height:8px;flex:none;margin:3px 0 0;border-radius:50%;
+  background:#7993ae;box-shadow:0 0 0 3px #7993ae18;
+}
+.project-activity-dot.created,.project-activity-dot.build_succeeded{background:#85d5aa;box-shadow:0 0 0 3px #85d5aa18}
+.project-activity-dot.publish_queued{background:#a8cbf3;box-shadow:0 0 0 3px #a8cbf318}
+.project-activity-dot.build_failed,.project-activity-dot.publish_failed{background:#e29a96;box-shadow:0 0 0 3px #e29a9618}
+.project-activity-list li>div{display:flex;min-width:0;flex:1;flex-direction:column;gap:4px}
+.project-activity-list strong{color:#cbd9e8;font-size:9px;font-weight:600;line-height:1.45}
+.project-activity-list time{color:#778da5;font-size:8px}
+.project-activity-empty{margin:0;color:#8196ac;font-size:9px;line-height:1.6}
