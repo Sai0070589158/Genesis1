@@ -3,7 +3,8 @@ import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BriefcaseBusiness, Check,
   CheckCircle2, ChevronDown, CircleHelp, Clock3, Code2, Copy, Eye, FileCode2,
   FolderOpen, Github, Globe2, LayoutTemplate, Layers3, ListTree, LockKeyhole,
-  Monitor, Plus, Rocket, Settings2, ShieldCheck, Sparkles, Store, WandSparkles
+  Monitor, Plus, Pencil, Rocket, Settings2, ShieldCheck, Sparkles, Store, Trash2,
+  ExternalLink, WandSparkles
 } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -45,7 +46,7 @@ const templates = [
   }
 ];
 
-function Sidebar({ activeView, onNavigate }) {
+function Sidebar({ activeView, onNavigate, projectCount = 0 }) {
   return (
     <aside className="sidebar">
       <a className="brand" href="#home" onClick={() => onNavigate("create")}>
@@ -68,7 +69,7 @@ function Sidebar({ activeView, onNavigate }) {
           <Plus size={17} /><span>New website</span>
         </button>
         <button className={activeView === "projects" ? "nav-item active" : "nav-item"} onClick={() => onNavigate("projects")}>
-          <FolderOpen size={17} /><span>My projects</span><span className="nav-count">0</span>
+          <FolderOpen size={17} /><span>My projects</span><span className="nav-count">{projectCount}</span>
         </button>
         <button className={activeView === "templates" ? "nav-item active" : "nav-item"} onClick={() => onNavigate("templates")}>
           <LayoutTemplate size={17} /><span>Templates</span>
@@ -366,17 +367,120 @@ function TemplatesView({ onChooseTemplate }) {
   );
 }
 
-function ProjectsView({ onNavigate }) {
+function formatProjectDate(value) {
+  if (!value) return "Date unavailable";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return date.toLocaleDateString(undefined, {
+    year: "numeric", month: "short", day: "numeric"
+  });
+}
+
+function ProjectsView({
+  projects, loading, error, openingProjectId, renamingProjectId,
+  onNavigate, onOpenProject, onRenameProject, onDeleteProject
+}) {
+  const [editingProjectId, setEditingProjectId] = useState("");
+  const [editingName, setEditingName] = useState("");
+  const [renameError, setRenameError] = useState("");
+
+  function beginRename(project) {
+    setEditingProjectId(project.project_id);
+    setEditingName(project.project_name);
+    setRenameError("");
+  }
+
+  async function submitRename(event, projectId) {
+    event.preventDefault();
+    const cleanName = editingName.trim();
+    if (cleanName.length < 2 || cleanName.length > 60) {
+      setRenameError("Project names must contain 2–60 characters.");
+      return;
+    }
+    const result = await onRenameProject(projectId, cleanName);
+    if (result) {
+      setEditingProjectId("");
+      setEditingName("");
+      setRenameError("");
+    } else {
+      setRenameError("The project could not be renamed. Please try again.");
+    }
+  }
+
   return (
     <>
-      <PageHeader title="My projects" description="Your websites, all in one place." />
-      <div className="empty-projects">
-        <div className="empty-art"><div className="empty-art-back" /><div className="empty-art-front"><FileCode2 size={36} /></div><Sparkles className="empty-sparkle" size={20} /></div>
-        <span className="panel-kicker">A CLEAN SLATE</span>
-        <h1>Your next big idea<br /><span>starts right here.</span></h1>
-        <p>You haven't created a website yet. Start with a prompt and your projects will show up here.</p>
-        <button className="generate-button" onClick={() => onNavigate("create")}><Plus size={16} /> Create your first website <ArrowRight size={16} /></button>
+      <PageHeader title="My projects" description="Your generated websites, saved in this GENESIS workspace." />
+      <div className="projects-toolbar">
+        <div><span className="panel-kicker">PROJECT LIBRARY</span><strong>{projects.length} {projects.length === 1 ? "website" : "websites"} saved</strong></div>
+        <button className="generate-button projects-new-button" onClick={() => onNavigate("create")}><Plus size={15} /> New website <ArrowRight size={15} /></button>
       </div>
+
+      {loading && (
+        <div className="projects-feedback"><span className="workspace-spinner" /><p>Loading your saved websites…</p></div>
+      )}
+      {!loading && error && (
+        <div className="projects-error"><ShieldCheck size={17} /><span>{error}</span></div>
+      )}
+      {!loading && !error && projects.length === 0 && (
+        <div className="empty-projects">
+          <div className="empty-art"><div className="empty-art-back" /><div className="empty-art-front"><FileCode2 size={36} /></div><Sparkles className="empty-sparkle" size={20} /></div>
+          <span className="panel-kicker">A CLEAN SLATE</span>
+          <h1>Your next big idea<br /><span>starts right here.</span></h1>
+          <p>You haven't created a website yet. Start with a prompt and your projects will show up here.</p>
+          <button className="generate-button" onClick={() => onNavigate("create")}><Plus size={16} /> Create your first website <ArrowRight size={16} /></button>
+        </div>
+      )}
+      {!loading && !error && projects.length > 0 && (
+        <div className="saved-project-grid">
+          {projects.map((project) => {
+            const isEditing = editingProjectId === project.project_id;
+            return (
+              <article className="saved-project-card" key={project.project_id}>
+                <div className="saved-project-card-top">
+                  <div className="saved-project-mark"><FileCode2 size={20} /></div>
+                  <div className="saved-project-statuses">
+                    <span className={project.build_ready ? "project-status ready" : "project-status"}>{project.build_ready ? "BUILD READY" : "SOURCE SAVED"}</span>
+                    {project.published && <span className="project-status published">PUBLISHED</span>}
+                  </div>
+                </div>
+                {isEditing ? (
+                  <form className="project-rename-form" onSubmit={(event) => void submitRename(event, project.project_id)}>
+                    <label htmlFor={"rename-" + project.project_id}>Project name</label>
+                    <input
+                      id={"rename-" + project.project_id}
+                      value={editingName}
+                      onChange={(event) => setEditingName(event.target.value)}
+                      maxLength={60}
+                      autoFocus
+                    />
+                    {renameError && <span className="project-inline-error">{renameError}</span>}
+                    <div className="project-card-actions">
+                      <button type="submit" className="project-action primary" disabled={renamingProjectId === project.project_id}>{renamingProjectId === project.project_id ? "Saving…" : "Save name"}</button>
+                      <button type="button" className="project-action" onClick={() => { setEditingProjectId(""); setRenameError(""); }}>Cancel</button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <h3>{project.project_name}</h3>
+                    <p className="saved-project-meta">Updated {formatProjectDate(project.updated_at)}</p>
+                    <div className="saved-project-links">
+                      {project.website_url && <a href={project.website_url} target="_blank" rel="noreferrer"><Globe2 size={13} /> Live website <ExternalLink size={11} /></a>}
+                      {project.repository_url && <a href={project.repository_url} target="_blank" rel="noreferrer"><Github size={13} /> Repository <ExternalLink size={11} /></a>}
+                    </div>
+                    <div className="project-card-actions">
+                      <button className="project-action primary" onClick={() => onOpenProject(project.project_id)} disabled={openingProjectId === project.project_id}>
+                        {openingProjectId === project.project_id ? "Opening…" : "Open project"} <ArrowRight size={14} />
+                      </button>
+                      <button className="project-action icon-only" onClick={() => beginRename(project)} title="Rename project" aria-label={"Rename " + project.project_name}><Pencil size={14} /></button>
+                      <button className="project-action icon-only danger" onClick={() => onDeleteProject(project.project_id, project.project_name)} title="Delete project" aria-label={"Delete " + project.project_name}><Trash2 size={14} /></button>
+                    </div>
+                  </>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }
@@ -749,6 +853,30 @@ export default function App() {
   const [publishStatus, setPublishStatus] = useState("idle");
   const [publishError, setPublishError] = useState("");
   const [publishedProject, setPublishedProject] = useState(null);
+  const [projects, setProjects] = useState([]);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsError, setProjectsError] = useState("");
+  const [openingProjectId, setOpeningProjectId] = useState("");
+  const [renamingProjectId, setRenamingProjectId] = useState("");
+
+  async function requestProjects() {
+    setProjectsLoading(true);
+    setProjectsError("");
+    try {
+      const response = await fetch(API_BASE + "/api/projects");
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Could not load saved projects.");
+      setProjects(Array.isArray(data.projects) ? data.projects : []);
+    } catch (error) {
+      setProjectsError(error instanceof Error ? error.message : "Could not reach the GENESIS API.");
+    } finally {
+      setProjectsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (activeView === "projects") void requestProjects();
+  }, [activeView]);
 
   function resetBuildState() {
     setPlan(null);
@@ -843,6 +971,7 @@ export default function App() {
       }
       setGeneratedProject(data);
       setGenerationStatus("success");
+      void requestProjects();
     } catch (error) {
       setGenerationError(error instanceof Error ? error.message : "Could not reach the GENESIS code generator.");
       setGenerationStatus("error");
@@ -917,6 +1046,90 @@ export default function App() {
     }
   }
 
+  async function openSavedProject(projectId) {
+    setOpeningProjectId(projectId);
+    setProjectsError("");
+    try {
+      const response = await fetch(API_BASE + "/api/projects/" + encodeURIComponent(projectId));
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Could not open this project.");
+      if (!data.project_id || !Array.isArray(data.files) || data.files.length < 6) {
+        throw new Error("The saved project is incomplete or its source files are missing.");
+      }
+
+      setPrompt(data.prompt || "");
+      setPlan(data.plan || null);
+      setPlanningStatus(data.plan ? "success" : "idle");
+      setPlanningError("");
+      setGeneratedProject({
+        status: "generated",
+        project_id: data.project_id,
+        project_name: data.project_name,
+        files: data.files
+      });
+      setGenerationStatus("success");
+      setGenerationError("");
+      setBuildStatus(data.build_ready ? "success" : "idle");
+      setBuildError("");
+      setPublishedProject(data.published_project || null);
+      setPublishStatus(data.published_project?.website_url ? "success" : "idle");
+      setPublishError("");
+      setShowWorkspace(true);
+      setActiveView("create");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error) {
+      setProjectsError(error instanceof Error ? error.message : "The project could not be opened.");
+    } finally {
+      setOpeningProjectId("");
+    }
+  }
+
+  async function renameSavedProject(projectId, projectName) {
+    setRenamingProjectId(projectId);
+    try {
+      const response = await fetch(API_BASE + "/api/projects/" + encodeURIComponent(projectId), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_name: projectName })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "The project could not be renamed.");
+      await requestProjects();
+      if (generatedProject?.project_id === projectId) {
+        setGeneratedProject((current) => current ? { ...current, project_name: data.project_name } : current);
+        setPlan((current) => current ? { ...current, project_name: data.project_name } : current);
+      }
+      return true;
+    } catch (error) {
+      setProjectsError(error instanceof Error ? error.message : "The project could not be renamed.");
+      return false;
+    } finally {
+      setRenamingProjectId("");
+    }
+  }
+
+  async function deleteSavedProject(projectId, projectName) {
+    const confirmed = window.confirm(
+      "Delete " + projectName + "? This removes the saved project and its local build preview from this GENESIS workspace. The GitHub repository and published website are not deleted."
+    );
+    if (!confirmed) return;
+    try {
+      const response = await fetch(API_BASE + "/api/projects/" + encodeURIComponent(projectId), {
+        method: "DELETE"
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "The project could not be deleted.");
+      setProjects((current) => current.filter((item) => item.project_id !== projectId));
+      if (generatedProject?.project_id === projectId) {
+        resetBuildState();
+        setShowWorkspace(false);
+        setActiveView("projects");
+      }
+    } catch (error) {
+      setProjectsError(error instanceof Error ? error.message : "The project could not be deleted.");
+    }
+  }
+
   function handleGenerate(event) {
     event.preventDefault();
     if (prompt.trim().length < 20) {
@@ -940,7 +1153,7 @@ export default function App() {
   return (
     <div className="app-shell" id="home">
       <ScrollProgress />
-      <Sidebar activeView={activeView} onNavigate={navigate} />
+      <Sidebar activeView={activeView} onNavigate={navigate} projectCount={projects.length} />
       <main className="main-content">
         <div className="top-strip"><div className="mobile-brand"><span className="brand-symbol"><WandSparkles size={17} /></span> genesis<span className="brand-period">.</span></div><div className="top-strip-right"><span className="beta-pill">BETA PREVIEW</span><div className="top-avatar">SS</div></div></div>
         <div className="active-view-content" key={activeView + (showWorkspace ? "-workspace" : "-page")}>
@@ -968,7 +1181,19 @@ export default function App() {
               />
             : <CreateView prompt={prompt} setPrompt={setPrompt} onChooseTemplate={chooseTemplate} notice={notice} onGenerate={handleGenerate} />)}
           {activeView === "templates" && <TemplatesView onChooseTemplate={chooseTemplate} />}
-          {activeView === "projects" && <ProjectsView onNavigate={navigate} />}
+          {activeView === "projects" && (
+            <ProjectsView
+              projects={projects}
+              loading={projectsLoading}
+              error={projectsError}
+              openingProjectId={openingProjectId}
+              renamingProjectId={renamingProjectId}
+              onNavigate={navigate}
+              onOpenProject={openSavedProject}
+              onRenameProject={renameSavedProject}
+              onDeleteProject={deleteSavedProject}
+            />
+          )}
         </div>
         <footer className="app-footer"><span>GENESIS <b>·</b> BUILD SOMETHING MEANINGFUL</span><span>MADE FOR YOUR NEXT BIG IDEA</span></footer>
       </main>
