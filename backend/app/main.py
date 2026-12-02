@@ -2,7 +2,7 @@ import asyncio
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -17,6 +17,7 @@ from app.agents.planner import (
     create_website_plan,
 )
 from app.config import get_settings
+from app.auth import get_current_user
 from app.schemas import (
     CodeGenerationRequest,
     GeneratedProjectResponse,
@@ -36,6 +37,7 @@ from app.schemas import (
 )
 from app.services.project_store import (
     ProjectNotFoundError,
+    assert_project_owner,
     delete_generated_project,
     get_generated_project,
     get_project_directory,
@@ -89,7 +91,10 @@ async def api_status():
 
 
 @app.post("/api/plan", response_model=PlanResponse)
-async def plan_website(request: GenerateRequest):
+async def plan_website(
+    request: GenerateRequest,
+    current_user: dict = Depends(get_current_user),
+):
     """Turn a natural-language website brief into a validated website plan."""
     try:
         plan = await asyncio.to_thread(create_website_plan, request.prompt)
@@ -133,7 +138,10 @@ async def plan_website(request: GenerateRequest):
 
 
 @app.post("/api/generate", response_model=GeneratedProjectResponse)
-async def generate_website(request: CodeGenerationRequest):
+async def generate_website(
+    request: CodeGenerationRequest,
+    current_user: dict = Depends(get_current_user),
+):
     """Generate a complete React + Vite project from a brief and approved plan."""
     try:
         files = await asyncio.to_thread(
@@ -180,6 +188,7 @@ async def generate_website(request: CodeGenerationRequest):
             request.plan.project_name,
             request.prompt,
             request.plan.model_dump(mode="json"),
+            current_user["id"],
         )
     except (OSError, ValueError) as exc:
         logger.exception("Could not safely save generated project files.")
@@ -197,10 +206,10 @@ async def generate_website(request: CodeGenerationRequest):
     )
 
 @app.get("/api/projects", response_model=ProjectListResponse)
-async def list_projects():
-    """List saved generated websites for the current local GENESIS workspace."""
+async def list_projects(current_user: dict = Depends(get_current_user)):
+    """List saved generated websites owned by the authenticated user."""
     try:
-        projects = await asyncio.to_thread(list_generated_projects)
+        projects = await asyncio.to_thread(list_generated_projects, current_user["id"])
         return ProjectListResponse(projects=projects)
     except (OSError, ValueError) as exc:
         logger.exception("Could not list generated projects.")
@@ -208,13 +217,14 @@ async def list_projects():
 
 
 @app.get("/api/projects/{project_id}", response_model=ProjectDetailResponse)
-async def open_project(project_id: str):
+async def open_project(project_id: str, current_user: dict = Depends(get_current_user)):
     """Load a saved project's plan and source files into the build workspace."""
     try:
+        await asyncio.to_thread(assert_project_owner, project_id, current_user["id"])
         await asyncio.to_thread(
             record_project_activity, project_id, "opened", "Project opened"
         )
-        project = await asyncio.to_thread(get_generated_project, project_id)
+        project = await asyncio.to_thread(get_generated_project, project_id, current_user["id"])
         return ProjectDetailResponse(**project)
     except (ValueError, ProjectNotFoundError) as exc:
         raise HTTPException(status_code=404, detail="The selected project was not found.") from exc
@@ -224,9 +234,14 @@ async def open_project(project_id: str):
 
 
 @app.patch("/api/projects/{project_id}", response_model=UpdateProjectResponse)
-async def update_project(project_id: str, request: UpdateProjectRequest):
+async def update_project(
+    project_id: str,
+    request: UpdateProjectRequest,
+    current_user: dict = Depends(get_current_user),
+):
     """Rename a saved project without changing its source code."""
     try:
+        await asyncio.to_thread(assert_project_owner, project_id, current_user["id"])
         result = await asyncio.to_thread(
             rename_generated_project,
             project_id,
@@ -249,9 +264,11 @@ async def update_project(project_id: str, request: UpdateProjectRequest):
 async def update_project_file(
     project_id: str,
     request: UpdateProjectFileRequest,
+    current_user: dict = Depends(get_current_user),
 ):
     """Save an edited source file locally; this route does not call Groq."""
     try:
+        await asyncio.to_thread(assert_project_owner, project_id, current_user["id"])
         result = await asyncio.to_thread(
             update_generated_project_file,
             project_id,
@@ -279,9 +296,11 @@ async def update_project_file(
 async def replace_website_text(
     project_id: str,
     request: ReplaceProjectTextRequest,
+    current_user: dict = Depends(get_current_user),
 ):
     """Replace exact visible text in saved website source without calling Groq."""
     try:
+        await asyncio.to_thread(assert_project_owner, project_id, current_user["id"])
         result = await asyncio.to_thread(
             replace_project_text,
             project_id,
@@ -299,9 +318,10 @@ async def replace_website_text(
 
 
 @app.delete("/api/projects/{project_id}")
-async def remove_project(project_id: str):
+async def remove_project(project_id: str, current_user: dict = Depends(get_current_user)):
     """Delete the selected saved project and its local build files."""
     try:
+        await asyncio.to_thread(assert_project_owner, project_id, current_user["id"])
         await asyncio.to_thread(delete_generated_project, project_id)
         return {"status": "deleted", "project_id": project_id}
     except (ValueError, ProjectNotFoundError) as exc:
@@ -318,9 +338,11 @@ async def remove_project(project_id: str):
 async def publish_generated_project(
     project_id: str,
     request: PublishProjectRequest,
+    current_user: dict = Depends(get_current_user),
 ):
     """Create a GitHub repository and queue a GitHub Pages deployment."""
     try:
+        await asyncio.to_thread(assert_project_owner, project_id, current_user["id"])
         result = await asyncio.to_thread(
             publish_project,
             project_id,
@@ -358,9 +380,10 @@ async def _record_activity_safely(
 
 
 @app.post("/api/projects/{project_id}/build")
-async def build_project(project_id: str):
+async def build_project(project_id: str, current_user: dict = Depends(get_current_user)):
     """Build a generated website inside a restricted Docker container."""
     try:
+        await asyncio.to_thread(assert_project_owner, project_id, current_user["id"])
         result = await asyncio.to_thread(build_generated_project, project_id)
         await _record_activity_safely(
             project_id, "build_succeeded", "Production build completed",
