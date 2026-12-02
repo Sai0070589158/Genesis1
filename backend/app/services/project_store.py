@@ -155,6 +155,7 @@ def save_generated_project(
     project_name: str = "Untitled website",
     prompt: str = "",
     plan: dict[str, Any] | None = None,
+    owner_id: str | None = None,
 ) -> str:
     """Persist validated source files and project metadata under a server-created ID."""
     PROJECT_ROOT.mkdir(parents=True, exist_ok=True)
@@ -190,6 +191,7 @@ def save_generated_project(
             project_dir,
             {
                 "project_name": project_name.strip()[:60] or "Untitled website",
+                "owner_id": owner_id,
                 "prompt": prompt[:6000],
                 "plan": plan,
                 "created_at": now,
@@ -231,8 +233,8 @@ def get_project_directory(project_id: str) -> Path:
     return candidate
 
 
-def list_generated_projects() -> list[dict[str, Any]]:
-    """Return project cards, including older projects created before metadata existed."""
+def list_generated_projects(owner_id: str | None = None) -> list[dict[str, Any]]:
+    """Return project cards, optionally restricted to one authenticated owner."""
     PROJECT_ROOT.mkdir(parents=True, exist_ok=True)
     projects: list[dict[str, Any]] = []
     for project_dir in PROJECT_ROOT.iterdir():
@@ -245,6 +247,9 @@ def list_generated_projects() -> list[dict[str, Any]]:
             continue
 
         metadata = _project_metadata(project_dir)
+        raw_metadata = _read_metadata(project_dir)
+        if owner_id is not None and raw_metadata.get("owner_id") != owner_id:
+            continue
         published = metadata.get("published_project")
         dist_index = project_dir / "dist" / "index.html"
         projects.append(
@@ -265,9 +270,21 @@ def list_generated_projects() -> list[dict[str, Any]]:
     return projects
 
 
-def get_generated_project(project_id: str) -> dict[str, Any]:
+def assert_project_owner(project_id: str, owner_id: str) -> None:
+    """Reject access unless the project metadata belongs to the authenticated user."""
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise ValueError("A valid project owner is required.")
+    project_dir = get_project_directory(project_id)
+    metadata = _read_metadata(project_dir)
+    if metadata.get("owner_id") != owner_id:
+        raise ProjectNotFoundError("Generated project was not found.")
+
+
+def get_generated_project(project_id: str, owner_id: str | None = None) -> dict[str, Any]:
     """Load a project record and its safe generated source files for reopening."""
     project_dir = get_project_directory(project_id)
+    if owner_id is not None:
+        assert_project_owner(project_id, owner_id)
     metadata = _project_metadata(project_dir)
     files: list[GeneratedFile] = []
 
