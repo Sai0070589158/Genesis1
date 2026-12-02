@@ -356,7 +356,7 @@ def update_generated_project_file(
         f".{resolved_target.name}.{uuid.uuid4().hex}.tmp"
     )
     try:
-        temporary_path.write_text(content, encoding="utf-8", newline="\\n")
+        temporary_path.write_text(content, encoding="utf-8")
         temporary_path.replace(resolved_target)
     finally:
         temporary_path.unlink(missing_ok=True)
