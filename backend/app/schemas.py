@@ -124,7 +124,8 @@ class PublishedProjectResponse(BaseModel):
 class ProjectActivity(BaseModel):
     event_type: Literal[
         "created", "opened", "renamed", "build_succeeded",
-        "build_failed", "publish_queued", "publish_failed", "file_updated"
+        "build_failed", "publish_queued", "publish_failed", "file_updated",
+        "text_replaced"
     ]
     message: str
     occurred_at: str
@@ -182,3 +183,18 @@ class UpdateProjectFileResponse(BaseModel):
     updated_at: str
     build_ready: bool
     published_outdated: bool
+
+
+class ReplaceProjectTextRequest(BaseModel):
+    find_text: str = Field(min_length=1, max_length=300)
+    replace_text: str = Field(max_length=1_000)
+
+
+class ReplaceProjectTextResponse(BaseModel):
+    project_id: str
+    replacements: int
+    files_changed: int
+    updated_at: str
+    build_ready: bool
+    published_outdated: bool
+    files: list[GeneratedFile] = Field(default_factory=list)
