@@ -628,7 +628,7 @@ function GenerationWorkspace({
   const textMatchFiles = findWebsiteText
     ? (generatedProject?.files || [])
       .filter((file) => file.path === "index.html" || (
-        file.path.startsWith("src/") && /\\.(jsx|js)$/i.test(file.path)
+        file.path.startsWith("src/") && /\.(jsx|js)$/i.test(file.path)
       ))
       .map((file) => ({ path: file.path, count: file.content.split(findWebsiteText).length - 1 }))
       .filter((item) => item.count > 0)
