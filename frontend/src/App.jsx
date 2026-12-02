@@ -4,10 +4,64 @@ import {
   CheckCircle2, ChevronDown, CircleHelp, Clock3, Code2, Copy, Eye, FileCode2,
   FolderOpen, Github, Globe2, LayoutTemplate, Layers3, ListTree, LockKeyhole,
   Monitor, Plus, Pencil, Rocket, Settings2, ShieldCheck, Sparkles, Store, Trash2,
-  ExternalLink, WandSparkles, RefreshCw
+  ExternalLink, WandSparkles, RefreshCw, Palette
 } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+
+const DEFAULT_DESIGN_COLORS = {
+  background: "#f4f0d8",
+  text: "#142b43",
+  accent: "#d8b43c"
+};
+const DESIGN_OVERRIDE_START = "/* GENESIS VISUAL THEME START */";
+const DESIGN_OVERRIDE_END = "/* GENESIS VISUAL THEME END */";
+
+function getSavedDesignColors(cssText) {
+  const colors = { ...DEFAULT_DESIGN_COLORS };
+  for (const key of Object.keys(colors)) {
+    const match = cssText.match(new RegExp("--genesis-editor-" + key + ":\\s*(#[0-9a-fA-F]{6})\\s*;"));
+    if (match) colors[key] = match[1];
+  }
+  return colors;
+}
+
+function createDesignOverrideCss(cssText, colors) {
+  const safeColors = Object.fromEntries(
+    Object.entries(colors).map(([key, value]) => [
+      key,
+      /^#[0-9a-fA-F]{6}$/.test(value) ? value : DEFAULT_DESIGN_COLORS[key]
+    ])
+  );
+  let base = cssText;
+  const start = base.indexOf(DESIGN_OVERRIDE_START);
+  const end = base.indexOf(DESIGN_OVERRIDE_END);
+  if (start >= 0 && end > start) {
+    base = (base.slice(0, start) + base.slice(end + DESIGN_OVERRIDE_END.length)).trimEnd();
+  }
+  const block = [
+    DESIGN_OVERRIDE_START,
+    ":root {",
+    "  --genesis-editor-background: " + safeColors.background + ";",
+    "  --genesis-editor-text: " + safeColors.text + ";",
+    "  --genesis-editor-accent: " + safeColors.accent + ";",
+    "}",
+    "html, body, #root, .page, .site {",
+    "  background-color: var(--genesis-editor-background) !important;",
+    "}",
+    "body, body p, body li, body h1, body h2, body h3, body h4, body h5, body h6 {",
+    "  color: var(--genesis-editor-text) !important;",
+    "}",
+    "button, input[type='button'], input[type='submit'], .btn, .button, .cta, [class*='button'] {",
+    "  background-color: var(--genesis-editor-accent) !important;",
+    "  border-color: var(--genesis-editor-accent) !important;",
+    "  color: #14243a !important;",
+    "}",
+    "a:not([class*='button']) { color: var(--genesis-editor-accent) !important; }",
+    DESIGN_OVERRIDE_END
+  ].join("\\n");
+  return (base ? base + "\\n\\n" : "") + block + "\\n";
+}
 
 const examples = [
   "A modern portfolio website for a product designer",
@@ -540,6 +594,11 @@ function GenerationWorkspace({
   const [savingFile, setSavingFile] = useState(false);
   const [fileSaveError, setFileSaveError] = useState("");
   const [fileSaveNotice, setFileSaveNotice] = useState("");
+  const [designColors, setDesignColors] = useState(DEFAULT_DESIGN_COLORS);
+  const [designDirty, setDesignDirty] = useState(false);
+  const [designSaving, setDesignSaving] = useState(false);
+  const [designError, setDesignError] = useState("");
+  const [designNotice, setDesignNotice] = useState("");
 
   useEffect(() => {
     if (generatedProject && generatedProject.files && generatedProject.files.length) {
@@ -556,6 +615,33 @@ function GenerationWorkspace({
   const activeFile = generatedProject && generatedProject.files
     ? (generatedProject.files.find((file) => file.path === activeFilePath) || generatedProject.files[0])
     : null;
+  const projectStyles = generatedProject?.files?.find((file) => file.path === "src/styles.css")?.content || "";
+
+  useEffect(() => {
+    if (!generatedProject) return;
+    setDesignColors(getSavedDesignColors(projectStyles));
+    setDesignDirty(false);
+    setDesignError("");
+    setDesignNotice("");
+  }, [generatedProject?.project_id, projectStyles]);
+
+  async function saveDesignColors() {
+    if (!generatedProject || !onSaveProjectFile) return;
+    setDesignSaving(true);
+    setDesignError("");
+    setDesignNotice("");
+    try {
+      const nextCss = createDesignOverrideCss(projectStyles, designColors);
+      const saved = await onSaveProjectFile("src/styles.css", nextCss);
+      if (!saved) throw new Error("The design settings could not be saved.");
+      setDesignDirty(false);
+      setDesignNotice("Design saved locally. Rebuild the website to refresh the preview.");
+    } catch (error) {
+      setDesignError(error instanceof Error ? error.message : "The design settings could not be saved.");
+    } finally {
+      setDesignSaving(false);
+    }
+  }
 
   useEffect(() => {
     setIsEditingFile(false);
@@ -666,6 +752,7 @@ function GenerationWorkspace({
 
           <div className="canvas-tabs" role="tablist" aria-label="Build canvas views">
             <button role="tab" aria-selected={activeTab === "preview"} className={activeTab === "preview" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("preview")}><Eye size={14} /> Preview</button>
+            <button role="tab" aria-selected={activeTab === "design"} className={activeTab === "design" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("design")} disabled={!generatedProject}><Palette size={14} /> Design</button>
             <button role="tab" aria-selected={activeTab === "structure"} className={activeTab === "structure" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("structure")}><ListTree size={14} /> Structure {plan && <span className="tab-count">{plan.pages.length}</span>}</button>
             <button role="tab" aria-selected={activeTab === "code"} className={activeTab === "code" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("code")}><Code2 size={14} /> Code</button>
           </div>
@@ -780,6 +867,47 @@ function GenerationWorkspace({
                   <span className="pending-inline"><Clock3 size={12} /> {planningStatus === "loading" ? "Working on your plan" : "Waiting for AI planning"}</span>
                 </div>
               )}
+            </div>
+          )}
+
+          {activeTab === "design" && generatedProject && (
+            <div className="workspace-design-panel" role="tabpanel">
+              <div className="design-panel-heading">
+                <span className="panel-kicker">NO-TOKEN DESIGN EDITOR</span>
+                <h3>Adjust your website colours</h3>
+                <p>Choose a palette and save it directly to this project. GENESIS does not call Groq for these changes.</p>
+              </div>
+              <div className="design-color-grid">
+                <label className="design-color-field">
+                  <span><strong>Page background</strong><small>Main page and site canvas</small></span>
+                  <input type="color" value={designColors.background} onChange={(event) => { setDesignColors((current) => ({ ...current, background: event.target.value })); setDesignDirty(true); setDesignError(""); setDesignNotice(""); }} />
+                  <code>{designColors.background.toUpperCase()}</code>
+                </label>
+                <label className="design-color-field">
+                  <span><strong>Text colour</strong><small>Body copy and headings</small></span>
+                  <input type="color" value={designColors.text} onChange={(event) => { setDesignColors((current) => ({ ...current, text: event.target.value })); setDesignDirty(true); setDesignError(""); setDesignNotice(""); }} />
+                  <code>{designColors.text.toUpperCase()}</code>
+                </label>
+                <label className="design-color-field">
+                  <span><strong>Accent colour</strong><small>Buttons, links and highlights</small></span>
+                  <input type="color" value={designColors.accent} onChange={(event) => { setDesignColors((current) => ({ ...current, accent: event.target.value })); setDesignDirty(true); setDesignError(""); setDesignNotice(""); }} />
+                  <code>{designColors.accent.toUpperCase()}</code>
+                </label>
+              </div>
+              <div className="design-live-preview" style={{ backgroundColor: designColors.background, color: designColors.text }}>
+                <span>LIVE PALETTE SAMPLE</span>
+                <h3 style={{ color: designColors.text }}>A fresh look for your website</h3>
+                <p style={{ color: designColors.text }}>This sample previews your selected page, text and accent colours.</p>
+                <button type="button" style={{ backgroundColor: designColors.accent, borderColor: designColors.accent }}>Primary action</button>
+              </div>
+              <div className="design-editor-footer">
+                <span>Changes are saved to <code>src/styles.css</code>. Rebuild to update the website preview.</span>
+                <button className="workspace-code-cta" onClick={() => void saveDesignColors()} disabled={!designDirty || designSaving}>
+                  {designSaving ? "Saving…" : "Save design"} <ArrowRight size={14} />
+                </button>
+              </div>
+              {designError && <p className="generated-code-feedback error">{designError}</p>}
+              {designNotice && <p className="generated-code-feedback success">{designNotice}</p>}
             </div>
           )}
 
