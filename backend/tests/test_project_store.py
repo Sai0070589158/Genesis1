@@ -115,7 +115,7 @@ class ProjectStoreTests(unittest.TestCase):
 
         self.assertEqual(len(project["activity"]), 40)
         self.assertEqual(project["activity"][0]["message"], "Build 44")
-        self.assertEqual(project["activity"][-1]["message"], "Build 6")
+        self.assertEqual(project["activity"][-1]["message"], "Build 5")
 
     def test_publish_metadata_records_queued_event(self):
         project_id = project_store.save_generated_project(
