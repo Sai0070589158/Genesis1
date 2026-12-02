@@ -192,6 +192,57 @@ class ProjectStoreTests(unittest.TestCase):
         })
         self.assertFalse(project_store.get_generated_project(project_id)["published_outdated"])
 
+    def test_replace_project_text_updates_jsx_and_html_and_records_one_event(self):
+        project_files = [
+            GeneratedFile(
+                path="src/App.jsx",
+                content='export default function App() { return <><h1>Old Hotel</h1><p>Old Hotel</p></>; }',
+            ),
+            GeneratedFile(
+                path="index.html",
+                content="<html><head><title>Old Hotel</title></head></html>",
+            ),
+        ]
+        project_id = project_store.save_generated_project(
+            self.files + project_files, "Text site", "A site.", self.plan
+        )
+        project_dir = project_store.get_project_directory(project_id)
+        dist_dir = project_dir / "dist"
+        dist_dir.mkdir()
+        (dist_dir / "index.html").write_text("<html>old build</html>", encoding="utf-8")
+
+        result = project_store.replace_project_text(
+            project_id, "Old Hotel", "New Resort"
+        )
+        reopened = project_store.get_generated_project(project_id)
+        by_path = {item.path: item.content for item in reopened["files"]}
+
+        self.assertEqual(result["replacements"], 3)
+        self.assertEqual(result["files_changed"], 2)
+        self.assertIn("New Resort", by_path["src/App.jsx"])
+        self.assertIn("<title>New Resort</title>", by_path["index.html"])
+        self.assertFalse(result["build_ready"])
+        self.assertFalse((dist_dir / "index.html").exists())
+        self.assertEqual(reopened["activity"][0]["event_type"], "text_replaced")
+
+    def test_replace_project_text_returns_zero_when_no_phrase_matches(self):
+        project_id = project_store.save_generated_project(
+            self.files, "Text site", "A site.", self.plan
+        )
+        result = project_store.replace_project_text(project_id, "No such text", "Replacement")
+        self.assertEqual(result["replacements"], 0)
+        self.assertEqual(result["files_changed"], 0)
+        self.assertEqual(len(project_store.get_generated_project(project_id)["activity"]), 1)
+
+    def test_replace_project_text_rejects_empty_or_oversized_find_text(self):
+        project_id = project_store.save_generated_project(
+            self.files, "Text site", "A site.", self.plan
+        )
+        for phrase in ("", " " * 301):
+            with self.subTest(phrase_length=len(phrase)):
+                with self.assertRaises(ValueError):
+                    project_store.replace_project_text(project_id, phrase, "Replacement")
+
     def test_delete_project_removes_its_directory(self):
         project_id = project_store.save_generated_project(
             self.files, "A project", "A site.", self.plan
