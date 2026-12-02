@@ -1211,7 +1211,7 @@ export default function App() {
       setBuildStatus(data.build_ready ? "success" : "idle");
       setBuildError("");
       setPublishedProject(data.published_project || null);
-      setPublishStatus(data.published_project?.website_url ? "success" : "idle");
+      setPublishStatus(data.published_project?.website_url && !data.published_outdated ? "success" : "idle");
       setPublishError("");
       setShowWorkspace(true);
       setActiveView("create");
