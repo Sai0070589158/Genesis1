@@ -124,7 +124,7 @@ class PublishedProjectResponse(BaseModel):
 class ProjectActivity(BaseModel):
     event_type: Literal[
         "created", "opened", "renamed", "build_succeeded",
-        "build_failed", "publish_queued", "publish_failed"
+        "build_failed", "publish_queued", "publish_failed", "file_updated"
     ]
     message: str
     occurred_at: str
@@ -139,6 +139,7 @@ class ProjectSummary(BaseModel):
     published: bool
     website_url: str | None = None
     repository_url: str | None = None
+    published_outdated: bool = False
     activity: list[ProjectActivity] = Field(default_factory=list)
 
 
@@ -155,6 +156,7 @@ class ProjectDetailResponse(BaseModel):
     updated_at: str
     build_ready: bool
     published_project: dict | None = None
+    published_outdated: bool = False
     activity: list[ProjectActivity] = Field(default_factory=list)
     files: list[GeneratedFile]
 
@@ -167,3 +169,16 @@ class UpdateProjectResponse(BaseModel):
     project_id: str
     project_name: str
     updated_at: str
+
+
+class UpdateProjectFileRequest(BaseModel):
+    file_path: str = Field(min_length=1, max_length=120)
+    content: str = Field(max_length=50_000)
+
+
+class UpdateProjectFileResponse(BaseModel):
+    project_id: str
+    file_path: str
+    updated_at: str
+    build_ready: bool
+    published_outdated: bool
