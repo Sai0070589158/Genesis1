@@ -583,7 +583,7 @@ function GenerationWorkspace({
   generatedProject, generationStatus, generationError,
   buildStatus, buildError, publishStatus, publishError, publishedProject,
   onEditBrief, onRetryPlanning, onGenerateCode, onRetryGeneration,
-  onBuildProject, onRetryBuild, onPublishProject, onSaveProjectFile
+  onBuildProject, onRetryBuild, onPublishProject, onSaveProjectFile, onReplaceWebsiteText
 }) {
   const [activeTab, setActiveTab] = useState("preview");
   const [activeFilePath, setActiveFilePath] = useState("src/App.jsx");
@@ -600,6 +600,11 @@ function GenerationWorkspace({
   const [designSaving, setDesignSaving] = useState(false);
   const [designError, setDesignError] = useState("");
   const [designNotice, setDesignNotice] = useState("");
+  const [findWebsiteText, setFindWebsiteText] = useState("");
+  const [replaceWebsiteText, setReplaceWebsiteText] = useState("");
+  const [textReplaceSaving, setTextReplaceSaving] = useState(false);
+  const [textReplaceError, setTextReplaceError] = useState("");
+  const [textReplaceNotice, setTextReplaceNotice] = useState("");
 
   useEffect(() => {
     if (generatedProject && generatedProject.files && generatedProject.files.length) {
@@ -620,6 +625,15 @@ function GenerationWorkspace({
     ? (generatedProject.files.find((file) => file.path === activeFilePath) || generatedProject.files[0])
     : null;
   const projectStyles = generatedProject?.files?.find((file) => file.path === "src/styles.css")?.content || "";
+  const textMatchFiles = findWebsiteText
+    ? (generatedProject?.files || [])
+      .filter((file) => file.path === "index.html" || (
+        file.path.startsWith("src/") && /\\.(jsx|js)$/i.test(file.path)
+      ))
+      .map((file) => ({ path: file.path, count: file.content.split(findWebsiteText).length - 1 }))
+      .filter((item) => item.count > 0)
+    : [];
+  const textMatchCount = textMatchFiles.reduce((total, item) => total + item.count, 0);
 
   useEffect(() => {
     if (!generatedProject) return;
@@ -668,6 +682,29 @@ function GenerationWorkspace({
       setFileSaveError(error instanceof Error ? error.message : "The source file could not be saved.");
     } finally {
       setSavingFile(false);
+    }
+  }
+
+  async function replaceWebsitePhrase() {
+    if (!generatedProject || !onReplaceWebsiteText || !findWebsiteText || textMatchCount === 0) return;
+    setTextReplaceSaving(true);
+    setTextReplaceError("");
+    setTextReplaceNotice("");
+    try {
+      const result = await onReplaceWebsiteText(findWebsiteText, replaceWebsiteText);
+      if (!result || result.replacements === 0) {
+        setTextReplaceError("No matching text was changed. Refresh the project and try again.");
+      } else {
+        setTextReplaceNotice(
+          "Updated " + result.replacements + " occurrence(s) across " + result.files_changed + " file(s). Rebuild to refresh the preview."
+        );
+        setFindWebsiteText("");
+        setReplaceWebsiteText("");
+      }
+    } catch (error) {
+      setTextReplaceError(error instanceof Error ? error.message : "Website text could not be updated.");
+    } finally {
+      setTextReplaceSaving(false);
     }
   }
 
@@ -757,6 +794,7 @@ function GenerationWorkspace({
           <div className="canvas-tabs" role="tablist" aria-label="Build canvas views">
             <button role="tab" aria-selected={activeTab === "preview"} className={activeTab === "preview" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("preview")}><Eye size={14} /> Preview</button>
             <button role="tab" aria-selected={activeTab === "design"} className={activeTab === "design" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("design")} disabled={!generatedProject}><Palette size={14} /> Design</button>
+            <button role="tab" aria-selected={activeTab === "text"} className={activeTab === "text" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("text")} disabled={!generatedProject}><Pencil size={14} /> Text</button>
             <button role="tab" aria-selected={activeTab === "structure"} className={activeTab === "structure" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("structure")}><ListTree size={14} /> Structure {plan && <span className="tab-count">{plan.pages.length}</span>}</button>
             <button role="tab" aria-selected={activeTab === "code"} className={activeTab === "code" ? "canvas-tab active" : "canvas-tab"} onClick={() => setActiveTab("code")}><Code2 size={14} /> Code</button>
           </div>
@@ -912,6 +950,60 @@ function GenerationWorkspace({
               </div>
               {designError && <p className="generated-code-feedback error">{designError}</p>}
               {designNotice && <p className="generated-code-feedback success">{designNotice}</p>}
+            </div>
+          )}
+
+          {activeTab === "text" && generatedProject && (
+            <div className="workspace-text-panel" role="tabpanel">
+              <div className="design-panel-heading">
+                <span className="panel-kicker">NO-TOKEN CONTENT EDITOR</span>
+                <h3>Update words on your website</h3>
+                <p>Find an exact phrase from your website and replace every matching occurrence in the page title or React content. Matching is case-sensitive.</p>
+              </div>
+              <div className="text-replace-form">
+                <label>
+                  <span>Find existing text</span>
+                  <input
+                    type="text"
+                    maxLength={300}
+                    value={findWebsiteText}
+                    onChange={(event) => { setFindWebsiteText(event.target.value); setTextReplaceError(""); setTextReplaceNotice(""); }}
+                    placeholder="Example: Experience Oceanic Elegance"
+                  />
+                </label>
+                <label>
+                  <span>Replace with</span>
+                  <input
+                    type="text"
+                    maxLength={1000}
+                    value={replaceWebsiteText}
+                    onChange={(event) => { setReplaceWebsiteText(event.target.value); setTextReplaceError(""); setTextReplaceNotice(""); }}
+                    placeholder="Example: Discover your coastal escape"
+                  />
+                </label>
+              </div>
+              <div className="text-match-summary">
+                {findWebsiteText ? (
+                  textMatchCount > 0 ? (
+                    <>
+                      <strong>{textMatchCount} match(es) found</strong>
+                      <ul>{textMatchFiles.map((item) => <li key={item.path}><code>{item.path}</code><span>{item.count}</span></li>)}</ul>
+                    </>
+                  ) : (
+                    <span>No exact matches found in editable website text yet.</span>
+                  )
+                ) : (
+                  <span>Enter a phrase to see where it appears before replacing it.</span>
+                )}
+              </div>
+              <div className="text-replace-footer">
+                <span>Only <code>src/*.jsx</code>, <code>src/*.js</code> and <code>index.html</code> content is searched. No AI request is made.</span>
+                <button className="workspace-code-cta" onClick={() => void replaceWebsitePhrase()} disabled={!findWebsiteText || textMatchCount === 0 || textReplaceSaving || findWebsiteText === replaceWebsiteText}>
+                  {textReplaceSaving ? "Updating…" : "Replace text"} <ArrowRight size={14} />
+                </button>
+              </div>
+              {textReplaceError && <p className="generated-code-feedback error">{textReplaceError}</p>}
+              {textReplaceNotice && <p className="generated-code-feedback success">{textReplaceNotice}</p>}
             </div>
           )}
 
@@ -1282,6 +1374,36 @@ export default function App() {
     }
   }
 
+  async function replaceSavedWebsiteText(findText, replaceText) {
+    if (!generatedProject?.project_id) return null;
+    const response = await fetch(
+      API_BASE + "/api/projects/" + encodeURIComponent(generatedProject.project_id) + "/text",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ find_text: findText, replace_text: replaceText })
+      }
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Website text could not be updated.");
+    if (Array.isArray(data.files) && data.files.length) {
+      setGeneratedProject((current) => current ? ({
+        ...current,
+        files: current.files.map((file) => {
+          const changed = data.files.find((item) => item.path === file.path);
+          return changed ? { ...file, content: changed.content } : file;
+        })
+      }) : current);
+      setBuildStatus("idle");
+      setBuildError("");
+      setPublishStatus("idle");
+      setPublishError("");
+      setPublishedProject(null);
+      await requestProjects();
+    }
+    return data;
+  }
+
   async function requestProjectPublish() {
     if (!generatedProject?.project_id || buildStatus !== "success") {
       setPublishError("Build and preview the generated website before publishing.");
@@ -1450,6 +1572,7 @@ export default function App() {
                 onGenerateCode={requestWebsiteCode}
                 onRetryGeneration={requestWebsiteCode}
                 onSaveProjectFile={saveProjectFile}
+                onReplaceWebsiteText={replaceSavedWebsiteText}
               />
             : <CreateView prompt={prompt} setPrompt={setPrompt} onChooseTemplate={chooseTemplate} notice={notice} onGenerate={handleGenerate} />)}
           {activeView === "templates" && <TemplatesView onChooseTemplate={chooseTemplate} />}
