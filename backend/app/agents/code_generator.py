@@ -442,6 +442,7 @@ STACK:
 WEBSITE QUALITY:
 - Build a polished, visually distinctive, complete responsive site, not a wireframe or generic template.
 - Implement every planned page as a separate view and route. Home is "/", other routes use the plan's exact slugs. Use History API pushState/popstate; Back/Forward and direct route refresh must work.
+- GENESIS PREVIEW ROUTING (CRITICAL): Generated sites are served inside Genesis at a nested URL like "/api/projects/{project_id}/preview/", not necessarily at the domain root. Detect this optional base prefix with a pathname pattern equivalent to /^\\/api\\/projects\\/[^/]+\\/preview(?=\\/|$)/, strip it before matching website routes, and preserve it when calling history.pushState. At normal local development and on a root-hosted deployment, the base prefix is empty and routes must continue to work unchanged. All internal links, including product/detail links, must remain inside the preview prefix. Never treat the Genesis preview URL itself as a missing website route.
 - One shared horizontal desktop header, accessible mobile menu with aria-expanded/aria-controls, shared footer.
 - Keep every JavaScript binding unique. Never declare the same function, const, let, class or import name twice in one module. Define each page component exactly once.
 - Name the home page component HomePage (never Home). Use RoomsPage, ExperiencesPage and ContactPage for the other page components.
