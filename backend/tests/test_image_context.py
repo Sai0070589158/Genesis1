@@ -4,8 +4,12 @@ from types import SimpleNamespace
 from app.agents.code_generator import (
     FOOD_DISH_IMAGE_URLS,
     HOSPITALITY_IMAGE_URLS,
+    FITNESS_IMAGE_URLS,
+    SALON_IMAGE_URLS,
+    BLOOD_BANK_IMAGE_URLS,
     _repair_food_image_context,
     _repair_hospitality_image_context,
+    _repair_vertical_image_context,
 )
 from app.schemas import GeneratedFile
 
@@ -170,6 +174,76 @@ class GeneratedHospitalityImageContextTests(unittest.TestCase):
         repaired = _repair_hospitality_image_context(
             files,
             SimpleNamespace(site_type="Restaurant website"),
+        )
+
+        self.assertEqual(repaired[0].content, files[0].content)
+
+
+class GeneratedVerticalImageContextTests(unittest.TestCase):
+    def repair(self, site_type, label, url):
+        files = [
+            GeneratedFile(
+                path="src/App.jsx",
+                content=f'const card = {{ title: "{label}", image: "{url}" }};',
+            )
+        ]
+        repaired = _repair_vertical_image_context(
+            files,
+            SimpleNamespace(site_type=site_type),
+        )
+        return repaired[0].content
+
+    def test_gym_replaces_a_fashion_photo_with_strength_training(self):
+        fashion_url = "https://images.unsplash.com/photo-1490481651871-ab68de25d43d"
+        content = self.repair("Premium gym and fitness website", "Strength Training", fashion_url)
+
+        self.assertIn(FITNESS_IMAGE_URLS["strength"], content)
+        self.assertNotIn(fashion_url, content)
+
+    def test_gym_preserves_a_matching_gym_interior_photo(self):
+        url = FITNESS_IMAGE_URLS["interior"]
+        content = self.repair("Fitness center", "Gym Interior", url)
+
+        self.assertIn("photo-1775993167571-cd1ff4cadada", content)
+
+    def test_salon_replaces_a_travel_photo_with_a_haircut_photo(self):
+        travel_url = "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee"
+        content = self.repair("Luxury hair salon", "Haircut Service", travel_url)
+
+        self.assertIn(SALON_IMAGE_URLS["haircut"], content)
+        self.assertNotIn(travel_url, content)
+
+    def test_salon_preserves_a_matching_interior_photo(self):
+        url = SALON_IMAGE_URLS["interior"]
+        content = self.repair("Hair salon", "Salon Interior", url)
+
+        self.assertIn("photo-1781450090585-1a511b7066d9", content)
+
+    def test_blood_bank_replaces_a_generic_photo_with_a_blood_donor_photo(self):
+        generic_url = "https://images.unsplash.com/photo-1498050108023-c5249f4df085"
+        content = self.repair("Blood Bank Management System", "Blood Donation Camp", generic_url)
+
+        self.assertIn(BLOOD_BANK_IMAGE_URLS["donor"], content)
+        self.assertNotIn(generic_url, content)
+
+    def test_blood_bank_uses_lab_image_for_testing_sections(self):
+        generic_url = "https://images.unsplash.com/photo-1498050108023-c5249f4df085"
+        content = self.repair("Blood donation center", "Laboratory Testing", generic_url)
+
+        self.assertIn(BLOOD_BANK_IMAGE_URLS["laboratory"], content)
+
+    def test_non_supported_vertical_is_unchanged(self):
+        url = "https://images.unsplash.com/photo-1490481651871-ab68de25d43d"
+        files = [
+            GeneratedFile(
+                path="src/App.jsx",
+                content=f'const hero = {{ image: "{url}" }};',
+            )
+        ]
+
+        repaired = _repair_vertical_image_context(
+            files,
+            SimpleNamespace(site_type="Technology portfolio"),
         )
 
         self.assertEqual(repaired[0].content, files[0].content)
