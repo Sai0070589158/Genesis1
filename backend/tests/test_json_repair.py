@@ -2,6 +2,7 @@ import json
 import unittest
 
 from app.agents.code_generator import (
+    repair_escaped_jsx_attribute_quotes,
     repair_invalid_json_single_quote_escapes,
     repair_other_invalid_json_escapes,
     repair_unescaped_json_content_quotes,
@@ -15,6 +16,33 @@ def repair_generated_json(raw: str) -> str:
     return repair_other_invalid_json_escapes(
         repair_invalid_json_single_quote_escapes(raw)
     )
+
+
+class EscapedJsxAttributeQuoteRepairTests(unittest.TestCase):
+    def test_repairs_over_escaped_jsx_attribute_quotes(self):
+        source = r'<span className=\"badge\">-10%</span>'
+        self.assertEqual(
+            repair_escaped_jsx_attribute_quotes(source),
+            '<span className="badge">-10%</span>',
+        )
+
+    def test_repairs_multiple_attributes_on_the_same_element(self):
+        source = r'<img className=\"product\" src=\"/item.png\" alt=\"Item\" />'
+        self.assertEqual(
+            repair_escaped_jsx_attribute_quotes(source),
+            '<img className="product" src="/item.png" alt="Item" />',
+        )
+
+    def test_preserves_escaped_quotes_inside_jsx_expressions(self):
+        source = r'<button title={"say \"hello\""} className=\"button\">Go</button>'
+        self.assertEqual(
+            repair_escaped_jsx_attribute_quotes(source),
+            r'<button title={"say \"hello\""} className="button">Go</button>',
+        )
+
+    def test_leaves_already_valid_jsx_unchanged(self):
+        source = '<button className="button" aria-label="Open menu">Open</button>'
+        self.assertEqual(repair_escaped_jsx_attribute_quotes(source), source)
 
 
 class InvalidJsonEscapeRepairTests(unittest.TestCase):
