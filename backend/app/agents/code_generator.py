@@ -184,6 +184,124 @@ def repair_other_invalid_json_escapes(content: str) -> str:
     return "".join(repaired)
 
 
+
+def repair_escaped_jsx_attribute_quotes(source: str) -> str:
+    """Repair quotes over-escaped by the model in JSX opening/closing tags.
+
+    After the outer JSON has been decoded, JSX attributes must use ordinary
+    quote delimiters (for example, className="badge"). A model occasionally
+    leaves a literal backslash before those delimiters. This scanner removes
+    that backslash only at an attribute-value boundary and leaves JavaScript
+    strings inside JSX expressions untouched.
+    """
+    tag_start_pattern = re.compile(r"</?[A-Za-z][A-Za-z0-9_.:-]*")
+    output: list[str] = []
+    cursor = 0
+
+    for match in tag_start_pattern.finditer(source):
+        if match.start() < cursor:
+            continue
+
+        tag_chars = list(source[match.start():match.end()])
+        index = match.end()
+        attribute_quote: str | None = None
+        expression_depth = 0
+        expression_quote: str | None = None
+        expression_escape = False
+        line_comment = False
+        block_comment = False
+        changed = False
+        tag_finished = False
+
+        while index < len(source):
+            char = source[index]
+            next_char = source[index + 1] if index + 1 < len(source) else ""
+
+            if expression_depth:
+                tag_chars.append(char)
+
+                if line_comment:
+                    if char == "\n":
+                        line_comment = False
+                elif block_comment:
+                    if char == "*" and next_char == "/":
+                        tag_chars.append(next_char)
+                        index += 1
+                        block_comment = False
+                elif expression_quote:
+                    if expression_escape:
+                        expression_escape = False
+                    elif char == "\\":
+                        expression_escape = True
+                    elif char == expression_quote:
+                        expression_quote = None
+                elif char == "/" and next_char == "/":
+                    tag_chars.append(next_char)
+                    index += 1
+                    line_comment = True
+                elif char == "/" and next_char == "*":
+                    tag_chars.append(next_char)
+                    index += 1
+                    block_comment = True
+                elif char in {"'", '"', chr(96)}:
+                    expression_quote = char
+                elif char == "{":
+                    expression_depth += 1
+                elif char == "}":
+                    expression_depth -= 1
+
+                index += 1
+                continue
+
+            if char == "{" and attribute_quote is None:
+                tag_chars.append(char)
+                expression_depth = 1
+                index += 1
+                continue
+
+            if char == "\\" and next_char in {"'", '"'}:
+                if attribute_quote == next_char:
+                    # Escaped closing delimiter: remove only the extra slash.
+                    tag_chars.append(next_char)
+                    attribute_quote = None
+                    changed = True
+                    index += 2
+                    continue
+
+                if attribute_quote is None and "".join(tag_chars).rstrip().endswith("="):
+                    # Escaped opening delimiter immediately after an attribute '='.
+                    tag_chars.append(next_char)
+                    attribute_quote = next_char
+                    changed = True
+                    index += 2
+                    continue
+
+            if char in {"'", '"'}:
+                if attribute_quote is None:
+                    attribute_quote = char
+                elif attribute_quote == char:
+                    attribute_quote = None
+
+            tag_chars.append(char)
+            index += 1
+
+            if char == ">" and attribute_quote is None:
+                tag_finished = True
+                break
+
+        if not tag_finished:
+            continue
+
+        output.append(source[cursor:match.start()])
+        output.append("".join(tag_chars) if changed else source[match.start():index])
+        cursor = index
+
+    if not output:
+        return source
+
+    output.append(source[cursor:])
+    return "".join(output)
+
 def _provider_error_details(exc: Exception) -> dict:
     """Return the parsed provider error body when the SDK exposes one."""
     body = getattr(exc, "body", None)
@@ -308,6 +426,7 @@ OUTPUT RULES:
 - Always return the six required root files shown in the JSON example. README.md is optional.
 - Prefer the six required root files only. Keep total output to 8 files or fewer; do not add README or separate modules unless absolutely essential. Keep pages and reusable components concise within App.jsx to conserve tokens.
 - JSON must parse with Python json.loads(). Escape double quotes, backslashes and newlines correctly. Never write \\' in JSON.
+- CRITICAL JSX QUOTING: In the decoded .jsx source, JSX attributes must use ordinary quotes, e.g. className="badge". Never leave a literal backslash before a JSX attribute quote; the outer JSON encoding supplies its own escaping.
 - Do not omit a required root file or add files outside the allowed root files and src/ modules.
 
 STACK:
@@ -613,6 +732,11 @@ def _validate_generated_files(
         content = generated_file.content
         if not content.strip():
             raise PlannerResponseError(f"Generated file is empty: {path}")
+        if path.endswith(".jsx"):
+            repaired_content = repair_escaped_jsx_attribute_quotes(content)
+            if repaired_content != content:
+                logger.warning("Repaired over-escaped JSX attribute quotes in %s.", path)
+            content = repaired_content
         by_path[path] = GeneratedFile(path=path, content=content)
         total_characters += len(content)
 
