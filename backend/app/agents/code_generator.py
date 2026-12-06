@@ -369,6 +369,16 @@ IMAGE_ASSET_CATEGORIES = {
     "28075291": "food-samosa",
     "3928854": "food-paneer-tikka",
     "36326292": "food-chai",
+    "1775993167571": "fitness-interior",
+    "1761839258420": "fitness-strength",
+    "1734668490399": "fitness-strength",
+    "1781450090585": "salon-interior",
+    "1675034741621": "salon-haircut",
+    "1774660810725": "salon-styling",
+    "1792679430411": "salon-haircut",
+    "1771946309002": "blood-bag",
+    "1536856136534": "blood-donation",
+    "1697192156499": "blood-lab",
 }
 
 UNSPLASH_IMAGE_RE = re.compile(r"https?://images\.unsplash\.com/(photo-[A-Za-z0-9-]+)(?:\?[^\s\"'<>)]*)?")
@@ -466,6 +476,13 @@ IMAGE RELEVANCE (IMPORTANT):
   Technology: https://images.unsplash.com/photo-1498050108023-c5249f4df085 ; https://images.unsplash.com/photo-1518770660439-4636190af475
   Fashion: https://images.unsplash.com/photo-1483985988355-763728e1935b ; https://images.unsplash.com/photo-1490481651871-ab68de25d43d
 - For hotel/resort/villa websites, room and suite cards must use hotel-room images from Hospitality, and villa/pool cards must use resort imagery from Hospitality. Never use Food/general images for accommodation cards.
+- For gym/fitness websites, use only the Fitness assets below for gym floors, strength training and workout sections. Never use fashion, travel, salon or generic office photos.
+  Fitness interior: https://images.unsplash.com/photo-1775993167571-cd1ff4cadada ; strength training: https://images.unsplash.com/photo-1761839258420-5c3e2f2e2a74 ; gym workout: https://images.unsplash.com/photo-1734668490399-66cce4cad94d
+- For hair salon/barbershop websites, use only the Salon assets below for salon interiors and hair services. Never use gym, fashion-product, hotel or unrelated portrait photos.
+  Salon interior: https://images.unsplash.com/photo-1781450090585-1a511b7066d9 ; haircut: https://images.unsplash.com/photo-1675034741621-79a7d07c1369 ; hair styling: https://images.unsplash.com/photo-1774660810725-fb04e002003d ; hair service: https://images.unsplash.com/photo-1792679430411-5781a737d315
+- For blood-bank/blood-donation websites, use only the Blood Donation assets below for donors, blood bags and laboratory sections. Never use generic hospital, fitness, food or unrelated stock photos.
+  Blood bag: https://images.unsplash.com/photo-1771946309002-80d0d41affa7 ; blood donor: https://images.unsplash.com/photo-1536856136534-bb679c52a9aa ; blood testing laboratory: https://images.unsplash.com/photo-1697192156499-d85cfe1452c0
+- Match each image to its nearest labelled section/card. Do not reuse one image for unrelated subjects. If there is no suitable approved asset for a specific subject, use a designed image-free card or CSS illustration rather than an unrelated photograph.
 - Use descriptive alt text, lazy loading for non-hero images, suitable object-fit/aspect ratios and graceful onError fallbacks. Never show blank grey placeholders.
 
 FUNCTIONAL HONESTY:
@@ -661,6 +678,181 @@ def _repair_food_image_context(
     return repaired_files
 
 
+
+FITNESS_SITE_RE = re.compile(
+    r"\bgym\b|\bfitness\b|fitness center|fitness centre|health club|workout studio",
+    re.IGNORECASE,
+)
+SALON_SITE_RE = re.compile(
+    r"hair salon|beauty salon|hair studio|hairdresser|barbershop|barber shop|salon",
+    re.IGNORECASE,
+)
+BLOOD_BANK_SITE_RE = re.compile(
+    r"blood bank|blood donation|blood centre|blood center|transfusion centre|transfusion center",
+    re.IGNORECASE,
+)
+
+FITNESS_IMAGE_URLS = {
+    "interior": "https://images.unsplash.com/photo-1775993167571-cd1ff4cadada?auto=format&fit=crop&w=1400&q=80",
+    "strength": "https://images.unsplash.com/photo-1761839258420-5c3e2f2e2a74?auto=format&fit=crop&w=1200&q=80",
+    "training": "https://images.unsplash.com/photo-1734668490399-66cce4cad94d?auto=format&fit=crop&w=1200&q=80",
+    "cardio": "https://images.unsplash.com/photo-1775993167571-cd1ff4cadada?auto=format&fit=crop&w=1200&q=80",
+}
+FITNESS_IMAGE_SUBJECT_PATTERNS = {
+    "strength": re.compile(
+        r"strength|weightlifting|weight training|dumbbell|barbell|bodybuilding|powerlifting|squat",
+        re.IGNORECASE,
+    ),
+    "cardio": re.compile(
+        r"cardio|treadmill|running|cycling|spin class|endurance",
+        re.IGNORECASE,
+    ),
+    "training": re.compile(
+        r"trainer|coach|personal training|workout|training session|group class|athlete",
+        re.IGNORECASE,
+    ),
+}
+FITNESS_IMAGE_SUBJECT_ASSETS = {
+    "interior": {"photo-1775993167571-cd1ff4cadada"},
+    "strength": {"photo-1761839258420-5c3e2f2e2a74"},
+    "training": {"photo-1734668490399-66cce4cad94d"},
+    "cardio": {"photo-1775993167571-cd1ff4cadada"},
+}
+
+SALON_IMAGE_URLS = {
+    "interior": "https://images.unsplash.com/photo-1781450090585-1a511b7066d9?auto=format&fit=crop&w=1400&q=80",
+    "haircut": "https://images.unsplash.com/photo-1675034741621-79a7d07c1369?auto=format&fit=crop&w=1200&q=80",
+    "styling": "https://images.unsplash.com/photo-1774660810725-fb04e002003d?auto=format&fit=crop&w=1200&q=80",
+    "hair_service": "https://images.unsplash.com/photo-1792679430411-5781a737d315?auto=format&fit=crop&w=1200&q=80",
+}
+SALON_IMAGE_SUBJECT_PATTERNS = {
+    "haircut": re.compile(
+        r"haircut|hair cut|trim|scissor|barber|cutting hair",
+        re.IGNORECASE,
+    ),
+    "styling": re.compile(
+        r"styling|hairstyle|updo|blow.?dry|hairdresser|stylist",
+        re.IGNORECASE,
+    ),
+    "hair_service": re.compile(
+        r"colour|color|balayage|highlight|keratin|smoothening|hair treatment",
+        re.IGNORECASE,
+    ),
+}
+SALON_IMAGE_SUBJECT_ASSETS = {
+    "interior": {"photo-1781450090585-1a511b7066d9"},
+    "haircut": {"photo-1675034741621-79a7d07c1369"},
+    "styling": {"photo-1774660810725-fb04e002003d"},
+    "hair_service": {"photo-1792679430411-5781a737d315"},
+}
+
+BLOOD_BANK_IMAGE_URLS = {
+    "blood_bag": "https://images.unsplash.com/photo-1771946309002-80d0d41affa7?auto=format&fit=crop&w=1400&q=80",
+    "donor": "https://images.unsplash.com/photo-1536856136534-bb679c52a9aa?auto=format&fit=crop&w=1200&q=80",
+    "laboratory": "https://images.unsplash.com/photo-1697192156499-d85cfe1452c0?auto=format&fit=crop&w=1200&q=80",
+}
+BLOOD_BANK_IMAGE_SUBJECT_PATTERNS = {
+    "donor": re.compile(
+        r"donor|donation|donating|donation camp|blood drive",
+        re.IGNORECASE,
+    ),
+    "laboratory": re.compile(
+        r"laboratory|lab|testing|test tube|screening|sample",
+        re.IGNORECASE,
+    ),
+    "blood_bag": re.compile(
+        r"blood bag|blood unit|inventory|stock|storage|blood bank",
+        re.IGNORECASE,
+    ),
+}
+BLOOD_BANK_IMAGE_SUBJECT_ASSETS = {
+    "blood_bag": {"photo-1771946309002-80d0d41affa7"},
+    "donor": {"photo-1536856136534-bb679c52a9aa"},
+    "laboratory": {"photo-1697192156499-d85cfe1452c0"},
+}
+
+
+def _nearest_vertical_image_subject(
+    content: str,
+    url_start: int,
+    url_end: int,
+    patterns: dict[str, re.Pattern],
+) -> str | None:
+    """Find the nearest relevant section label surrounding an image URL."""
+    candidates: list[tuple[int, str]] = []
+    before = content[max(0, url_start - 900):url_start]
+    after = content[url_end:min(len(content), url_end + 900)]
+
+    for subject, pattern in patterns.items():
+        before_matches = list(pattern.finditer(before))
+        if before_matches:
+            candidates.append((len(before) - before_matches[-1].end(), subject))
+
+        after_match = pattern.search(after)
+        if after_match:
+            candidates.append((after_match.start(), subject))
+
+    return min(candidates, default=(0, None), key=lambda item: item[0])[1]
+
+
+def _repair_vertical_image_context(
+    files: list[GeneratedFile], plan: WebsitePlan
+) -> list[GeneratedFile]:
+    """Replace unrelated generated photos for supported business verticals."""
+    site_type = plan.site_type or ""
+
+    if FITNESS_SITE_RE.search(site_type):
+        image_urls = FITNESS_IMAGE_URLS
+        subject_patterns = FITNESS_IMAGE_SUBJECT_PATTERNS
+        subject_assets = FITNESS_IMAGE_SUBJECT_ASSETS
+        default_subject = "interior"
+        vertical_name = "fitness"
+    elif SALON_SITE_RE.search(site_type):
+        image_urls = SALON_IMAGE_URLS
+        subject_patterns = SALON_IMAGE_SUBJECT_PATTERNS
+        subject_assets = SALON_IMAGE_SUBJECT_ASSETS
+        default_subject = "interior"
+        vertical_name = "salon"
+    elif BLOOD_BANK_SITE_RE.search(site_type):
+        image_urls = BLOOD_BANK_IMAGE_URLS
+        subject_patterns = BLOOD_BANK_IMAGE_SUBJECT_PATTERNS
+        subject_assets = BLOOD_BANK_IMAGE_SUBJECT_ASSETS
+        default_subject = "blood_bag"
+        vertical_name = "blood-bank"
+    else:
+        return files
+
+    repaired_files: list[GeneratedFile] = []
+    for generated_file in files:
+        original = generated_file.content
+
+        def replace_image(match: re.Match) -> str:
+            url = match.group(0)
+            subject = _nearest_vertical_image_subject(
+                original, match.start(), match.end(), subject_patterns
+            ) or default_subject
+            asset_match = UNSPLASH_IMAGE_RE.search(url) or PEXELS_IMAGE_RE.search(url)
+            asset_id = asset_match.group(1) if asset_match else ""
+
+            if asset_id in subject_assets[subject]:
+                return url
+
+            replacement = image_urls[subject]
+            logger.info(
+                "Replacing unrelated %s image (%s) with the %s image.",
+                vertical_name,
+                asset_id or "unapproved",
+                subject,
+            )
+            return replacement
+
+        updated = FOOD_IMAGE_URL_RE.sub(replace_image, original)
+        repaired_files.append(
+            GeneratedFile(path=generated_file.path, content=updated)
+        )
+
+    return repaired_files
+
 def _normalize_package_manifest(
     package_content: str, generated_files: list[GeneratedFile]
 ) -> str:
@@ -749,6 +941,7 @@ def _validate_generated_files(
 
     repaired_files = _repair_food_image_context(list(by_path.values()), plan)
     repaired_files = _repair_hospitality_image_context(repaired_files, plan)
+    repaired_files = _repair_vertical_image_context(repaired_files, plan)
     by_path = {generated_file.path: generated_file for generated_file in repaired_files}
     total_characters = sum(len(generated_file.content) for generated_file in repaired_files)
 
