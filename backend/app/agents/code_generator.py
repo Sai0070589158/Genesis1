@@ -477,7 +477,7 @@ IMAGE RELEVANCE (IMPORTANT):
   Fashion: https://images.unsplash.com/photo-1483985988355-763728e1935b ; https://images.unsplash.com/photo-1490481651871-ab68de25d43d
 - For hotel/resort/villa websites, room and suite cards must use hotel-room images from Hospitality, and villa/pool cards must use resort imagery from Hospitality. Never use Food/general images for accommodation cards.
 - For gym/fitness websites, use only the Fitness assets below for gym floors, strength training and workout sections. Never use fashion, travel, salon or generic office photos.
-  Fitness interior: https://images.unsplash.com/photo-1775993167571-cd1ff4cadada ; strength training: https://images.unsplash.com/photo-1761839258420-5c3e2f2e2a74 ; gym workout: https://images.unsplash.com/photo-1734668490399-66cce4cad94d
+  Fitness interior: https://images.unsplash.com/photo-1775993167571-cd1ff4cadada ; strength training: https://images.unsplash.com/photo-1761839258420-5c3e2f2e2a74 ; gym workout: https://images.unsplash.com/photo-1668361920298-e3ebb0798819
 - For hair salon/barbershop websites, use only the Salon assets below for salon interiors and hair services. Never use gym, fashion-product, hotel or unrelated portrait photos.
   Salon interior: https://images.unsplash.com/photo-1781450090585-1a511b7066d9 ; haircut: https://images.unsplash.com/photo-1675034741621-79a7d07c1369 ; hair styling: https://images.unsplash.com/photo-1774660810725-fb04e002003d ; hair service: https://images.unsplash.com/photo-1792679430411-5781a737d315
 - For blood-bank/blood-donation websites, use only the Blood Donation assets below for donors, blood bags and laboratory sections. Never use generic hospital, fitness, food or unrelated stock photos.
@@ -695,7 +695,7 @@ BLOOD_BANK_SITE_RE = re.compile(
 FITNESS_IMAGE_URLS = {
     "interior": "https://images.unsplash.com/photo-1775993167571-cd1ff4cadada?auto=format&fit=crop&w=1400&q=80",
     "strength": "https://images.unsplash.com/photo-1761839258420-5c3e2f2e2a74?auto=format&fit=crop&w=1200&q=80",
-    "training": "https://images.unsplash.com/photo-1734668490399-66cce4cad94d?auto=format&fit=crop&w=1200&q=80",
+    "training": "https://images.unsplash.com/photo-1668361920298-e3ebb0798819?auto=format&fit=crop&w=1200&q=80",
     "cardio": "https://images.unsplash.com/photo-1775993167571-cd1ff4cadada?auto=format&fit=crop&w=1200&q=80",
 }
 FITNESS_IMAGE_SUBJECT_PATTERNS = {
@@ -715,7 +715,7 @@ FITNESS_IMAGE_SUBJECT_PATTERNS = {
 FITNESS_IMAGE_SUBJECT_ASSETS = {
     "interior": {"photo-1775993167571-cd1ff4cadada"},
     "strength": {"photo-1761839258420-5c3e2f2e2a74"},
-    "training": {"photo-1734668490399-66cce4cad94d"},
+    "training": {"photo-1668361920298-e3ebb0798819"},
     "cardio": {"photo-1775993167571-cd1ff4cadada"},
 }
 
